@@ -48,7 +48,8 @@ class Setup:
             choices: dict[str, bool | ShowTD] = {
                 'pov sdo': True,
                 'sun': True,
-                'no duplicate': {'data': True, 'fit': True},
+                'no duplicate': True,
+                'no duplicate integration': {'data': False, 'fit': False},
             },
             time_interval: int = 24,
             polynomial_order: list[int] = [4],

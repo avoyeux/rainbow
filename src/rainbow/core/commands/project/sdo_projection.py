@@ -62,7 +62,7 @@ class OrthographicalProjection(BaseReProjection):
             polynomial_order: list[int] = [4],
             choices: list[str] = [
                 'sdo image', 'no duplicates', 'envelope', 'polynomial',
-            ],
+            ],  # todo change to the same choices type than for the 'vis' command.
             arc_length_points: int = 1280,
             warp_pixel_interpolation_order: int = 3,
             warp_integration_type: Literal['mean', 'median'] = 'mean',

@@ -9,3 +9,14 @@ from rainbow.core.commands import Volume
 
 # API public
 __all__ = ['Volume']
+
+
+
+if __name__ == '__main__':
+    Volume(
+        integration=1,
+        extension='.pdf',
+        processes=4,
+        verbose=5,
+        flush=True,
+    )

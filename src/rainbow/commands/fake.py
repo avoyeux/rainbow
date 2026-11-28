@@ -8,3 +8,12 @@ from rainbow.core.commands import Fake
 
 # API public
 __all__ = ['Fake']
+
+
+
+if __name__ == '__main__':
+    Fake(
+        processes=4,
+        verbose=5,
+        flush=True,
+    )

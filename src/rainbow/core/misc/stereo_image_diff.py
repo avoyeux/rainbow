@@ -13,7 +13,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 # IMPORTs local
-from ..config import config
+from rainbow.config import config
 
 # TYPE ANNOTATIONs
 from typing import Literal
