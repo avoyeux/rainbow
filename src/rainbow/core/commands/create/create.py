@@ -795,12 +795,12 @@ class Create(BaseHDF5Protuberance):
         )
 
         # DATA
-        data = self._get_COO(H5PYFile, f'Raw/Raw cubes').astype('uint8')
+        data = self._get_COO(H5PYFile, f'Raw/Raw cubes').astype(np.uint8)
 
         for option in self._feet_options:
             # ADD all data
             new_borders = borders.copy()
-            filtered_data = (data & 0b00000001).astype('uint8')
+            filtered_data = (data & 0b00000001).astype(np.uint8)
             if option != '': filtered_data, new_borders = self._with_feet(filtered_data, borders)
             group = self.add_cube(
                 group=group,
@@ -819,7 +819,7 @@ class Create(BaseHDF5Protuberance):
             )
 
             # ADD no duplicates
-            filtered_data = ((data & 0b00011000) == 0b00011000).astype('uint8')
+            filtered_data = ((data & 0b00011000) == 0b00011000).astype(np.uint8)
             if option != '': filtered_data, new_borders = self._with_feet(filtered_data, borders)
             group = self.add_cube(
                 group=group,
@@ -841,7 +841,7 @@ class Create(BaseHDF5Protuberance):
 
             # ADD SDO los data
             if option != '': continue
-            filtered_data = ((data & 0b10000000) == 0b10000000).astype('uint8')
+            filtered_data = ((data & 0b10000000) == 0b10000000).astype(np.uint8)
             group = self.add_cube(
                 group=group,
                 data=filtered_data,
@@ -857,7 +857,7 @@ class Create(BaseHDF5Protuberance):
             )
 
             # ADD STEREO los data
-            filtered_data = ((data & 0b01000000) == 0b01000000).astype('uint8')
+            filtered_data = ((data & 0b01000000) == 0b01000000).astype(np.uint8)
             group = self.add_cube(
                 group=group,
                 data=filtered_data,
@@ -1186,7 +1186,8 @@ class Create(BaseHDF5Protuberance):
         To get the initial raw cubes as a sparse.COO object.
 
         Returns:
-            sparse.COO: the raw cubes.
+            sparse.COO
+                The raw cubes.
         """
 
         # SETUP multiprocessing
@@ -1227,7 +1228,7 @@ class Create(BaseHDF5Protuberance):
                 coords=[],
                 data=[],
                 shape=rawCubes_list[self._cube_numbers[0]].shape,
-            ).astype('uint8')
+            ).astype(np.uint8)
             if cube is None else cube  
             for cube in rawCubes_list
         ]
@@ -1258,20 +1259,14 @@ class Create(BaseHDF5Protuberance):
 
             # DATA import
             data = scipy.io.readsav(filepath)
-            cube: np.ndarray = data.cube
+            cube: np.ndarray = data.cube.astype(np.uint8)
 
             # CHECK keywords
-            if ('cube1' in data) and ('cube2' in data):
-                # LOS data
-                cube1: np.ndarray = data.cube1.astype('uint8') * 0b01000000
-                cube2: np.ndarray = data.cube2.astype('uint8') * 0b10000000
-
-                result = (cube + cube1 + cube2).astype('uint8')
-            else:
-                result = cube.astype('uint8')
+            if ('cube1' in data): cube += data.cube1.astype(np.uint8) * 0b01000000
+            if ('cube2' in data): cube += data.cube2.astype(np.uint8) * 0b10000000
 
             # SAVE
-            result = np.transpose(result, (2, 1, 0))
+            result = np.transpose(cube, (2, 1, 0))
             output_queue.put((cube_number, Create._sparse_data(result)))
 
     @staticmethod
@@ -1288,7 +1283,7 @@ class Create(BaseHDF5Protuberance):
 
         sparse_cubes = sparse.COO(cubes)
         # the .to_numpy() method wasn't used as the idx_type argument isn't working properly
-        sparse_cubes.coords = sparse_cubes.coords.astype('uint16')  # to save RAM
+        sparse_cubes.coords = sparse_cubes.coords.astype(np.uint16)  # to save RAM
         return sparse_cubes
 
     def _add_sky_coords(
@@ -1418,7 +1413,7 @@ class Create(BaseHDF5Protuberance):
         positions[1, :] -= borders['yt_min']['data']
         positions[2, :] -= borders['zt_min']['data']
         positions /= self._dx['data']
-        positions = np.round(positions).astype('int32')
+        positions = np.round(positions).astype(np.int32)
 
         # CUBEs setup
         init_coords = data.coords
@@ -1429,7 +1424,7 @@ class Create(BaseHDF5Protuberance):
         ])
 
         # ADD feet
-        init_coords = np.hstack([init_coords, feet]).astype('int32')
+        init_coords = np.hstack([init_coords, feet]).astype(np.int32)
 
         # INDEXEs positive
         x_min, y_min, z_min = np.min(positions, axis=1).astype(int)  
@@ -1439,9 +1434,9 @@ class Create(BaseHDF5Protuberance):
 
         # COO
         shape = np.max(init_coords, axis=1) + 1
-        feet_values = np.repeat(np.array([0b00100000], dtype='uint8'), self._max_len * 2)
+        feet_values = np.repeat(np.array([0b00100000], dtype=np.uint8), self._max_len * 2)
         values = np.concatenate([data.data, feet_values], axis=0)
-        data = sparse.COO(coords=init_coords, data=values, shape=shape).astype('uint8')
+        data = sparse.COO(coords=init_coords, data=values, shape=shape).astype(np.uint8)
         return data, new_borders
 
     def _carrington_skyCoords(
@@ -1466,7 +1461,7 @@ class Create(BaseHDF5Protuberance):
         borders: dict[str, dict[str, float]] = cast(dict[str, dict[str, float]], borders)
         
         # COORDs
-        coords: npt.NDArray[np.float64] = data.coords.astype('float64')
+        coords: npt.NDArray[np.float64] = data.coords.astype(np.float64)
 
         # CONVERSION heliocentric in km
         coords[1, :] = coords[1, :] * self._dx['data'] + borders['xt_min']['data']  #type:ignore

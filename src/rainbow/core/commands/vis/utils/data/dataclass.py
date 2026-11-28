@@ -48,7 +48,7 @@ class Show:
 
     def __bool__(self) -> bool:
         """
-        Truthy wether either is True.
+        Truthy whether either is True.
 
         Returns:
             bool
