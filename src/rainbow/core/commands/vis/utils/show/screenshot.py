@@ -37,7 +37,7 @@ def _headless_extra_args() -> list[str]:
         list[str]: the switches to append to the driver's arguments.
     """
 
-    profile = os.path.realpath(os.path.join(config.dir.temp, 'chrome-profile'))
+    profile = os.path.realpath(os.path.join(config.dir.tmp, 'chrome-profile'))
     os.makedirs(profile, exist_ok=True)
 
     return ['--disable-dev-shm-usage', '--user-data-dir=' + profile]

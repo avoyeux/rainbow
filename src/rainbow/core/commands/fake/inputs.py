@@ -164,8 +164,8 @@ class Fake:
 
         # THETA range
         theta_ranges = (
-            (np.pi / 2, np.pi * 1.1),
-            (np.pi * 0.9, np.pi * 3 / 2),
+            (np.pi * 1.9, np.pi * 2.5),
+            (np.pi * 1.5, np.pi * 2.05),
         )  # overlapping arcs
 
         # CREATE arcs
