@@ -142,7 +142,7 @@ class ParentInfo:
     group_path: str
     opacity: float
     opacity_polynomial: float
-    colour: str
+    color: str | int
 
     # BORDERs index
     xt_min_index: float

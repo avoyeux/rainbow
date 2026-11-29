@@ -92,7 +92,7 @@ class Setup:
         #     next(Plot.random_hexadecimal_int_color_generator())
         #     for _ in self._polynomial_order
         # ]
-        self._plot_polynomial_colors = [self.color_str_to_hex('cyan') for _ in self._polynomial_order]
+        self._plot_polynomial_colors = [self.color_str_to_hex('grey') for _ in self._polynomial_order]
         self._feet = ' with feet' if self._choices['with feet'] else ''
 
         # RUN
@@ -161,7 +161,7 @@ class Setup:
             cubes.all_data = self.get_cube_info(
                 HDF5File=HDF5File,
                 group_path=path,
-                colour='red',
+                color='red',
                 opacity=0.2,
                 interpolate=False,
                 show=self._choices['all data'],
@@ -172,7 +172,7 @@ class Setup:
             cubes.no_duplicate = self.get_cube_info(
                 HDF5File=HDF5File,
                 group_path=path,
-                colour='green',
+                color='green',
                 opacity=1,
                 interpolate=False,
                 show=self._choices['no duplicate'],
@@ -186,7 +186,7 @@ class Setup:
             cubes.integration_all_data = self.get_cube_info(
                 HDF5File=HDF5File,
                 group_path=path,
-                colour='red',
+                color='red',
                 opacity=0.2,
                 show=self._choices['all data integration'],
             )
@@ -199,7 +199,7 @@ class Setup:
             cubes.full_integration_all_data = self.get_cube_info(
                 HDF5File=HDF5File,
                 group_path=path,
-                colour='grey',
+                color='grey',
                 opacity=0.1,
                 cube_type='unique',
                 show=self._choices['all data full integration'],
@@ -213,8 +213,8 @@ class Setup:
             cubes.integration_no_duplicate = self.get_cube_info(
                 HDF5File=HDF5File,
                 group_path=path,
-                colour='green',
-                opacity=0.3,
+                color=0x9cce9c,
+                opacity=0.4,
                 show=self._choices['no duplicate integration'],
             )
 
@@ -226,7 +226,7 @@ class Setup:
             cubes.full_integration_no_duplicate = self.get_cube_info(
                 HDF5File=HDF5File,
                 group_path=path,
-                colour='black',
+                color='black',
                 opacity=0.1,
                 cube_type='unique',
                 show=self._choices['no duplicate full integration'],
@@ -237,7 +237,7 @@ class Setup:
             cubes.los_sdo = self.get_cube_info(
                 HDF5File=HDF5File,
                 group_path=path,
-                colour='cyan',
+                color='purple',
                 opacity=0.02,
                 interpolate=False,
                 show=self._choices['line of sight sdo'],
@@ -248,7 +248,7 @@ class Setup:
             cubes.los_stereo = self.get_cube_info(
                 HDF5File=HDF5File,
                 group_path=path,
-                colour='blue',
+                color='blue',
                 opacity=0.02,
                 interpolate=False,
                 show=self._choices['line of sight stereo'],
@@ -312,7 +312,7 @@ class Setup:
             group_path: str,
             opacity: float = ...,
             interpolate: bool = ...,
-            colour: str = ...,
+            color: str | int = ...,
             *,
             cube_type: Literal['real'] = ...,
             show: Show = ...,
@@ -325,7 +325,7 @@ class Setup:
             group_path: str,
             opacity: float = ...,
             interpolate: bool = ...,
-            colour: str = ...,
+            color: str | int = ...,
             *,
             cube_type: Literal['unique'] = ...,
             show: Show = ...,
@@ -338,7 +338,7 @@ class Setup:
             group_path: str,
             opacity: float = ...,
             interpolate: bool = ...,
-            colour: str = ...,
+            color: str | int = ...,
             opacity_polynomial: float = ...,
             cube_type: str = ...,
             show: Show = ...,
@@ -350,7 +350,7 @@ class Setup:
             group_path: str,
             opacity: float = 1.,
             interpolate: bool = True,
-            colour: str = 'blue',
+            color: str | int = 'blue',
             opacity_polynomial: float = 1.,
             cube_type: str = 'real',
             show: Show = Show(),
@@ -405,7 +405,7 @@ class Setup:
 
             cube_info = CubeInfo(
                 group_path=group_path,
-                colour=colour,
+                color=color,
                 opacity=opacity,
                 opacity_polynomial=opacity_polynomial,
                 xt_min_index=xt_min_index,
@@ -430,7 +430,7 @@ class Setup:
                 group_path=group_path,
                 opacity=opacity,
                 opacity_polynomial=opacity_polynomial,
-                colour=colour,
+                color=color,
                 xt_min_index=xt_min_index,
                 yt_min_index=yt_min_index,
                 zt_min_index=zt_min_index,

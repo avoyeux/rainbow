@@ -329,7 +329,11 @@ class Vis(Setup):
                 voxels=cube[index][0].transpose((2, 1, 0)),
                 name=cube.name,
                 opacity=cube.opacity,
-                color_map=[self.color_str_to_hex(cube.colour)],  #type:ignore
+                color_map=[
+                    self.color_str_to_hex(cube.color)
+                    if isinstance(cube.color, str)
+                    else cube.color
+                ],  #type:ignore
                 translation=translation,
                 bounds=[
                     0, cube.shape[-3],
