@@ -1,13 +1,13 @@
 # KEYWORD ARGUMENTs for the 'vis_fig' command.
-name: 'sparse_3h_fit'
+name: 'new'
 folders: 
-  - 'sdo_3h_fit'
-  - 'stereo_3h_fit'
-  - 'top_3h_fit'
-px: 720
+  - 'sdo_new'
+  - 'stereo_new'
+  - 'top_new'
+px: 1080
 extension: '.png'
 
 # CONFIG
-processes: 20
+processes: 16
 verbose: 2
 flush: true

@@ -6,25 +6,26 @@ polynomial_order:
 choices: 
   all: true
   sun: true
-  all data: true
+  all data: false
   no duplicate: true
   no duplicate integration:
-    data: false
+    data: true
     fit: false
   no duplicate full integration:
     data: false
-    fit: false
-  line of sight sdo: true
-  line of sight stereo: true
-  pov sdo: true
+    fit: true
+  line of sight sdo: false
+  line of sight stereo: false
+  pov sdo: false
   pov stereo: false
 
 # VIS
-offscreen: true
-name: 'sdo_new'
+offscreen: false
+name: 'top_new'
 px: 1080
 
 # CONFIG
 compression_level: 9
+processes: 3
 verbose: 5
 flush: true

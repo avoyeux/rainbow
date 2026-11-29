@@ -1,6 +1,6 @@
 # KEYWORD ARGUMENTs for the 'video' command.
-video_name: 'sparse.mp4'
-png_dir: &dir '/home/alfi/Codes/work/rainbow/data/output/k3d/fig/sparse/'
+video_name: 'new.mp4'
+png_dir: &dir '/home/alfi/Codes/work/rainbow/data/output/k3d/fig/new/'
 output_dir: '/home/alfi/Codes/work/rainbow/data/output/k3d/vid/'
 fps: 6
 crf: 12
@@ -10,4 +10,4 @@ extra_args:  # making sure that the number of pixels is even
   - 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
 
 # CONFIG
-threads: 32
+threads: 16

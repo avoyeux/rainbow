@@ -52,6 +52,7 @@ class Vis(Setup):
             px: int = 1080,
             extension: ImageExtension = '.png',
             grid_color: int = 0xd5d5d5,
+            processes: int = 1,
             **kwargs,
         ) -> None:
         """
@@ -85,6 +86,8 @@ class Vis(Setup):
             px (int, optional): the width and height in pixels. Defaults to 1080.
             extension (ImageExtension, optional): the extension of the screenshots. Defaults to '.png'.
             grid_color (int, optional): the color of the grid in RGB format. Defaults to 0xd5d5d5.
+            processes (int, optional): the number of processes to use. Only used in offscreen mode.
+                Defaults to 1.
             **kwargs: the other arguments to pass to the parent class.
         """
 
@@ -92,11 +95,12 @@ class Vis(Setup):
         super().__init__(**kwargs)
 
         # ATTRIBUTEs
+        self._processes = processes
         self.sleep_time = sleep_time  # sets the time between each frames (in seconds)
         self.texture_resolution = texture_resolution
         self.compression_level = compression_level
         self.outlines = outlines
-        self.grid_color = grid_color
+        self._grid_color = grid_color
 
         # PLACEHOLDERs
         self.plot_all_data: list[VoxelAlias] # voxels plot of the all data 
@@ -279,7 +283,7 @@ class Vis(Setup):
             options=self.constants.dates,
             description='Date:',
         )
-        self.time_slider.observe(self.update_plot, names='value')
+        self.time_slider.observe(self._update_plot, names='value')
         self.time_link = ipywidgets.jslink(
             (self.time_slider,'value'),
             (self.date_dropdown, 'index'),
@@ -362,7 +366,7 @@ class Vis(Setup):
             if getattr(self._cubes, attr_name) is not None: return getattr(self._cubes, attr_name)
         return None
 
-    def update_plot(self, change: dict[str, Any]) -> None:
+    def _update_plot(self, change: dict[str, Any]) -> None:
         """
         Updates the voxels depending on which time value is chosen.
 
@@ -468,26 +472,18 @@ class Vis(Setup):
         if self._verbose > 0:
             print("Saving frames...", flush=self._flush)
 
-        # RENDERER headless
-        with Screenshot(
+        # RENDER headless
+        Screenshot.multi(
             plot=self._plot,
+            render=self._update_plot,
             name=name,
+            indices=list(range(len(self.constants.dates))),
             px=px,
             only_canvas=False,
             axes_helper_pos=(0.05, 0.05),
             extension=extension,
-            color=self.grid_color,
-            ) as screenshots:
-
-            # CUBEs loop
-            for i in range(len(self.constants.dates)):
-                # UPDATE
-                self.update_plot({'new': i})
-
-                # SAVE
-                screenshots.save(ID=f'{i:04d}', sync=True)
-
-                # PRINT
-                if self._verbose > 1: print(f"{i:04d} -- SAVED PNG.", flush=self._flush)
-
-        if self._verbose > 0: print("All frames saved", flush=self._flush)
+            color=self._grid_color,
+            processes=self._processes,
+            verbose=self._verbose - 1,
+            flush=self._flush,
+        )
