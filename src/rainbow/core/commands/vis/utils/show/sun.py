@@ -29,6 +29,7 @@ class Sun:
             dx: float,
             resolution: int,
             grid: float | None = 30.,
+            grid_color: int = 0xd5d5d5,
         ) -> None:
         """
         Creates the Sun's surface to use in the k3d animation.
@@ -44,12 +45,15 @@ class Sun:
                 (Double in the phi direction)
             grid -- float | None. Default = 30.
                 Grid spacing in degrees. When None, no grid is added.
+            grid_color -- int. Default = 0xd5d5d5.
+                Color of the grid in RGB format.
         """
 
         # ARGs
         self._grid = grid
         self._resolution = resolution
         self._radius_to_index = radius / dx
+        self._grid_color = grid_color
 
         # RUN
         self._phi, self._theta = self._get_angles()
@@ -120,7 +124,7 @@ class Sun:
         d_theta = np.abs(self._theta - np.round(self._theta / spacing) * spacing)
 
         on_grid = (d_phi <= tol_phi) | (d_theta <= tol_theta)
-        return np.where(on_grid, 0x000000, 0xffffff).tolist()
+        return np.where(on_grid, self._grid_color, 0xffffff).tolist()
 
     def _get_positions(self) -> npt.NDArray[np.float32]:
         """

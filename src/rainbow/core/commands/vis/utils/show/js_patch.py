@@ -30,6 +30,8 @@ class TriadPatch:
             remote: k3d_remote,
             label: float,
             pos: tuple[float, float],
+            triad_color: int = 0xd5d5d5,
+            label_color: int = 0xa5a5a5,
             timeout: float = 30.0,
         ) -> None:
         """
@@ -42,6 +44,10 @@ class TriadPatch:
                 Triad label size in em (CSS unit).
             pos -- tuple[float, float]
                 Triad position relative to the created image.
+            triad_color -- int (default: 0xd5d5d5)
+                Triad color in RGB format.
+            label_color -- int (default: 0xd5d5d5)
+                Label color in RGB format.
             timeout -- float (default: 30.0)
                 Timeout in seconds for the plot to be ready. If passed, raises TimeoutError.
         """
@@ -49,6 +55,7 @@ class TriadPatch:
         # ARGs
         self._label = label
         self._pos = pos
+        self._color = (triad_color, label_color)
         self._timeout = timeout
         self._remote = remote
         self._primed: bool = False
@@ -110,12 +117,11 @@ class TriadPatch:
         """
 
         js = """
-        (function (FX, FY) {
+        (function (COL, L_COL, FX, FY) {
             var world = K3DInstance.getWorld();
             if (world.__rainbowAxesPos) return 'already installed';
             world.__rainbowAxesPos = true;
 
-            // (1) relocate the axes-helper layer that renderOffScreen returns.
             var original = world.renderOffScreen.bind(world);
             world.renderOffScreen = function (width, height) {
                 return original(width, height).then(function (layers) {
@@ -124,7 +130,6 @@ class TriadPatch:
                         return layers;
                     }
 
-                    // Bounding box of the drawn (non-transparent) pixels.
                     var r0 = Infinity, r1 = -1, c0 = Infinity, c1 = -1;
                     for (var y = 0; y < height; y++) {
                         for (var x = 0; x < width; x++) {
@@ -138,16 +143,11 @@ class TriadPatch:
                     }
                     if (r1 < 0) return layers;
 
-                    // Move the triad's bottom-left corner to the requested fraction of the output.
                     var dx = Math.round(FX * width - c0);
                     var dy = Math.round((1 - FY) * height - (height - 1 - r0));
 
-                    // The label divs are positioned in the plot's CSS-pixel space, so record the same
-                    // shift there. Deriving it from this render's scale (not from screenshotScale) keeps
-                    // the two consistent when the capture scale differs from the install-time one.
                     var to_css = world.width ? world.width / width : 1;
                     world.__rainbowAxesDelta = [dx * to_css, dy * to_css];
-                    if (dx === 0 && dy === 0) return layers;
 
                     var drow = -dy;  // image rows run opposite to layer rows
                     var moved = new Uint8ClampedArray(width * height * 4);
@@ -160,9 +160,9 @@ class TriadPatch:
                             var tx = sx + dx;
                             if (tx < 0 || tx >= width) continue;
                             var dst = (ty * width + tx) * 4;
-                            moved[dst] = helper[src];
-                            moved[dst + 1] = helper[src + 1];
-                            moved[dst + 2] = helper[src + 2];
+                            moved[dst] = (COL >> 16) & 0xff;
+                            moved[dst + 1] = (COL >> 8) & 0xff;
+                            moved[dst + 2] = COL & 0xff;
                             moved[dst + 3] = helper[src + 3];
                         }
                     }
@@ -171,16 +171,15 @@ class TriadPatch:
                 });
             };
 
-            // (2) shift the x/y/z HTML labels by the same amount. k3d lays the labels out during
-            // BEFORE_RENDER (before the triad layer is produced) and rewrites their transform there,
-            // having registered its own listener first, so appending here lands after k3d's update.
             K3DInstance.on(K3DInstance.events.BEFORE_RENDER, function () {
                 var delta = world.__rainbowAxesDelta;
-                if (!delta) return;
+                var hex = '#' + ('000000' + L_COL.toString(16)).slice(-6);
                 ['x', 'y', 'z'].forEach(function (axis) {
                     var label = world.axesHelper[axis];
                     if (!label || !label.domElements) return;
                     label.domElements.forEach(function (element) {
+                        element.style.color = hex;
+                        if (!delta) return;
                         element.style.transform +=
                             ' translate(' + delta[0] + 'px, ' + delta[1] + 'px)';
                     });
@@ -188,11 +187,15 @@ class TriadPatch:
             });
 
             return 'installed';
-        })(arguments[0], arguments[1]);
+        })(arguments[0], arguments[1], arguments[2], arguments[3]);
         """
 
         # RUN
-        self._remote.browser.execute_script(js, *self._pos)  #type:ignore
+        self._remote.browser.execute_script(  #type:ignore
+            js,
+            *self._color,
+            *self._pos,
+        )
 
     def _label_size(self) -> None:
         """

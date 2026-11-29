@@ -161,8 +161,8 @@ class Setup:
             cubes.all_data = self.get_cube_info(
                 HDF5File=HDF5File,
                 group_path=path,
-                colour='grey',
-                opacity=0.4,
+                colour='red',
+                opacity=0.2,
                 interpolate=False,
                 show=self._choices['all data'],
             )
@@ -172,7 +172,7 @@ class Setup:
             cubes.no_duplicate = self.get_cube_info(
                 HDF5File=HDF5File,
                 group_path=path,
-                colour='red',
+                colour='green',
                 opacity=1,
                 interpolate=False,
                 show=self._choices['no duplicate'],
@@ -199,7 +199,7 @@ class Setup:
             cubes.full_integration_all_data = self.get_cube_info(
                 HDF5File=HDF5File,
                 group_path=path,
-                colour='black',
+                colour='grey',
                 opacity=0.1,
                 cube_type='unique',
                 show=self._choices['all data full integration'],
@@ -213,7 +213,7 @@ class Setup:
             cubes.integration_no_duplicate = self.get_cube_info(
                 HDF5File=HDF5File,
                 group_path=path,
-                colour='orange',
+                colour='green',
                 opacity=0.3,
                 show=self._choices['no duplicate integration'],
             )
@@ -226,7 +226,7 @@ class Setup:
             cubes.full_integration_no_duplicate = self.get_cube_info(
                 HDF5File=HDF5File,
                 group_path=path,
-                colour='grey',
+                colour='black',
                 opacity=0.1,
                 cube_type='unique',
                 show=self._choices['no duplicate full integration'],
@@ -237,7 +237,7 @@ class Setup:
             cubes.los_sdo = self.get_cube_info(
                 HDF5File=HDF5File,
                 group_path=path,
-                colour='green',
+                colour='cyan',
                 opacity=0.02,
                 interpolate=False,
                 show=self._choices['line of sight sdo'],

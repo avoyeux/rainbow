@@ -62,6 +62,7 @@ class Screenshot:
             driver: Any = None,
             axes_helper_pos: tuple[float, float] | None = None,
             extension: ImageExtension = '.png',
+            color: int = 0xd5d5d5,
         ) -> None:
         """
         Captures frames of a ``k3d.plot`` with a headless browser.
@@ -89,11 +90,14 @@ class Screenshot:
                 defaults.
             extension -- ImageExtension (default: '.png')
                 The file extension to use for the saved images.
+            color -- int (default: 0xd5d5d5)
+                The color of the triad in RGB format.
         """
 
         # ARGs
         self._plot = plot
         self._px = px
+        self._color = color
         self._label_size = label_size
         self._only_canvas = only_canvas
         self._extension = extension
@@ -135,6 +139,7 @@ class Screenshot:
                 remote=self._remote,
                 label=self._label_size,
                 pos=self._axes_helper_pos,
+                triad_color=self._color,
             )
         return self
 

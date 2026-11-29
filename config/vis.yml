@@ -4,23 +4,25 @@ time_interval: 3
 polynomial_order:
   - 4
 choices: 
-  # all dates: false
+  all: true
   sun: true
   all data: true
   no duplicate: true
-  # no duplicate integration:
-  #   data: true
-  #   fit: false
-  # no duplicate full integration:
-  #   data: false
-  #   fit: true
-  # line of sight sdo: true
-  # pov sdo: true
+  no duplicate integration:
+    data: false
+    fit: false
+  no duplicate full integration:
+    data: false
+    fit: false
+  line of sight sdo: true
+  line of sight stereo: true
+  pov sdo: true
+  pov stereo: false
 
 # VIS
-offscreen: false
-name: 'test'
-px: 720
+offscreen: true
+name: 'sdo_new'
+px: 1080
 
 # CONFIG
 compression_level: 9

@@ -51,6 +51,7 @@ class Vis(Setup):
             offscreen: bool = False,
             px: int = 1080,
             extension: ImageExtension = '.png',
+            grid_color: int = 0xd5d5d5,
             **kwargs,
         ) -> None:
         """
@@ -82,8 +83,9 @@ class Vis(Setup):
             offscreen (bool, optional): deciding to render every frame to a PNG sequence with a
                 headless browser. Defaults to False.
             px (int, optional): the width and height in pixels. Defaults to 1080.
-            **kwargs: the other arguments to pass to the parent class.
             extension (ImageExtension, optional): the extension of the screenshots. Defaults to '.png'.
+            grid_color (int, optional): the color of the grid in RGB format. Defaults to 0xd5d5d5.
+            **kwargs: the other arguments to pass to the parent class.
         """
 
         # PARENT init
@@ -94,6 +96,7 @@ class Vis(Setup):
         self.texture_resolution = texture_resolution
         self.compression_level = compression_level
         self.outlines = outlines
+        self.grid_color = grid_color
 
         # PLACEHOLDERs
         self.plot_all_data: list[VoxelAlias] # voxels plot of the all data 
@@ -110,7 +113,10 @@ class Vis(Setup):
         self.time_link: JsLinkAlias  # JavaScript Link between the two widgets
 
         # RUN
-        self._plot: Any = k3d.plot(grid_visible=visible_grid, screenshot_scale=1)  # black: background_color=0x000000 #type:ignore
+        self._plot: Any = k3d.plot(
+            grid_visible=visible_grid,
+            screenshot_scale=1,
+        )  # black: background_color=0x000000 #type:ignore
         self._plot.height = px
         self._plot.axes_helper = 400
         self._plot.axes = ['x', 'y', 'z']
@@ -330,10 +336,7 @@ class Vis(Setup):
             ))
         # POLYNOMIALs
         if cube.polynomials is not None:
-            # INTERPOLATIONs setup
-            polynomials = cube.polynomials
-
-            # INTERPOLATION order
+            # POLYNOMIALs loop
             for polynomial_data in cube.polynomials:
                 plots.append(k3d.voxels(
                     voxels=polynomial_data[index].transpose((2, 1, 0)),
@@ -473,6 +476,7 @@ class Vis(Setup):
             only_canvas=False,
             axes_helper_pos=(0.05, 0.05),
             extension=extension,
+            color=self.grid_color,
             ) as screenshots:
 
             # CUBEs loop
