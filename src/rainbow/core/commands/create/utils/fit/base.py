@@ -35,6 +35,7 @@ if TYPE_CHECKING:
 # API public
 __all__ = ['Polynomial', 'GetPolynomialFit']
 
+# todo add specific border values for the fit so that it always touches the sun surface.
 
 
 
@@ -76,9 +77,8 @@ class Polynomial:
             feet_sigma: int | float,
             south_sigma: int | float,
             leg_threshold: float,
-            processes: int, 
             precision_nb: int = int(1e6), 
-            full: bool = False,
+            processes: int = 1,
             verbose: int = 0,
             flush: bool = False,
         ) -> None:
@@ -108,8 +108,9 @@ class Polynomial:
         """
 
         # CONFIG
-        self.verbose = verbose
-        self.flush = flush
+        self._processes = processes
+        self._verbose = verbose
+        self._flush = flush
 
         # AXES ORDER init
         self._axes = Axes(data.coords.shape).order
@@ -120,9 +121,7 @@ class Polynomial:
         self.feet_sigma = feet_sigma
         self.south_sigma = south_sigma
         self.leg_threshold = leg_threshold
-        self.processes = processes
         self.precision_nb = precision_nb
-        self.full = full
 
         # ATTRIBUTEs new
         self.params_init = np.random.rand(order + 1)  # initial (random) polynomial coefficients
@@ -152,6 +151,7 @@ class Polynomial:
         Returns:
             dict[str, str | dict[str, str | np.ndarray]]: the data and metadata for the
                 polynomial and corresponding polynomial coefficients.
+        todo add xt, yt and zt min here
         """
 
         # DATA
@@ -193,20 +193,6 @@ class Polynomial:
                 ),
             },
         }
-        if self.full:  # ! not needed anymore
-            raw_coords = {
-                'raw_coords': {
-                    'data': polynomials,
-                    'unit': 'none',
-                    'description': (
-                        "The index positions of the fitting curve for the corresponding data. The "
-                        "shape of this data is (4, N) where the rows represent (t, x, y, z). "
-                        "Furthermore, the index positions are saved as floats, i.e. if you need "
-                        "to visualize it as voxels, then an np.round() and np.unique() is needed."
-                    ),
-                },
-            }
-            information |= raw_coords 
         return information
 
     @Decorators.running_time
@@ -226,7 +212,7 @@ class Polynomial:
         manager = mp.Manager()
         output_queue = manager.Queue()
         counter: CounterType[int] = mp.Value('i', self.time_len - 1)
-        processes_nb = min(self.processes, self.time_len)
+        processes_nb = min(self._processes, self.time_len)
         shm, shared = Shared.create(data)
 
         # RUN processes
@@ -312,7 +298,7 @@ class Polynomial:
             self.time_len: int = self.data.coords[0, :].max() + 1  #type:ignore
         else:
             self.time_len = 1
-        process_nb = min(self.processes, self.time_len)
+        process_nb = min(self._processes, self.time_len)
 
         # Setting up weights as sigma (0 to 1 with 0 being infinite weight)
         sigma = np.ones(self.data.coords.shape[1], dtype=np.float64)  # ! changed this
@@ -341,8 +327,8 @@ class Polynomial:
             'feet_sigma': self.feet_sigma,
             'south_sigma': self.south_sigma,
             'leg_threshold': self.leg_threshold,
-            'verbose': self.verbose,
-            'flush': self.flush,
+            'verbose': self._verbose,
+            'flush': self._flush,
         }
 
         # RUN processes
@@ -535,6 +521,8 @@ class Polynomial:
         Returns:
             tuple[np.ndarray, np.ndarray]: the polynomial position voxels and the corresponding
                 coefficients.
+
+        todo need to compute new xt, yt and zt min
         """
 
         # WEIGHTs
@@ -786,7 +774,7 @@ class GetPolynomialFit:
         else:
             raise ValueError(
                 f"\033[1;31mThe shape {self.polynomial_info.params.shape} for the parameters "
-                "of the polynomial fit is not recognised.\033[0m"
+                "of the polynomial fit is not recognized.\033[0m"
             )
 
     def nth_order_polynomial(self, t: np.ndarray, *coeffs: int | float) -> np.ndarray:

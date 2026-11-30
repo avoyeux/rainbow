@@ -1,13 +1,13 @@
 # KEYWORD ARGUMENTs for the 'video' command.
-video_name: 'new.mp4'
-png_dir: &dir '/home/alfi/Codes/work/rainbow/data/output/k3d/fig/new/'
-output_dir: '/home/alfi/Codes/work/rainbow/data/output/k3d/vid/'
-fps: 6
-crf: 12
+video_name: 'real_new.mp4'
+png_dir: &dir '/home/avoyeux/Codes/work/rainbow/data/output/k3d/fig/real_new/'
+output_dir: '/home/avoyeux/Codes/work/rainbow/data/output/k3d/vid/'
+fps: 8
+crf: 10
 png_pattern: 'fig%04d.png'
 extra_args:  # making sure that the number of pixels is even
   - '-vf'
   - 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
 
 # CONFIG
-threads: 16
+threads: 20

@@ -107,7 +107,7 @@ class ProcessedBorderedPolynomialFit(GetPolynomialFit):
         # COORDs cartesian
         coords = self.get_coords(params)
         coords = self.to_cartesian(coords)
-        
+
         # FILTER inside the Sun
         distance_sun_center = np.sqrt(coords[0]**2 + coords[1]**2 + coords[2]**2)  # in km
         sun_filter = distance_sun_center < self.solar_r
@@ -116,7 +116,7 @@ class ProcessedBorderedPolynomialFit(GetPolynomialFit):
         x_filter = (coords[0] < - self.solar_r * 1.30) | (coords[0] > - self.solar_r * 0.90)
         y_filter = (coords[1] < - self.solar_r * 0.7) | (coords[1] > -self.solar_r * 0.02)
         z_filter = (coords[2] < - self.solar_r * 0.3) | (coords[2] > self.solar_r * 0.5)
-        
+
         # FILTERs combine
         to_filter = (x_filter | y_filter | z_filter | sun_filter)
         new_t = self.t_fine[~to_filter]
@@ -124,7 +124,7 @@ class ProcessedBorderedPolynomialFit(GetPolynomialFit):
         # RANGE filtered polynomial
         self.t_fine = np.linspace(np.min(new_t), np.max(new_t), self.number_of_points)
 
-        # COORDs new        
+        # COORDs new
         coords = self.get_coords(params)
 
         # DATA reformatting
