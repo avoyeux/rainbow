@@ -1,5 +1,5 @@
 """
-The main types used throughout the project.
+The base data formatting classes used throughout the project.
 """
 from __future__ import annotations
 
@@ -13,16 +13,16 @@ if TYPE_CHECKING:
     import numpy.typing as npt
 
 # API public
-__all__ = ['Borders']
+__all__ = ['Border']
 
 
 
-class Borders:
+class Border:
     """
     Stores the border information for a cube.
     """
 
-    __slots__ = ['xt_min', 'yt_min', 'zt_min', '_minima']
+    __slots__ = ('xt_min', 'yt_min', 'zt_min', '_minima')
 
     def __init__(self, xt_min: float, yt_min: float, zt_min: float) -> None:
         """

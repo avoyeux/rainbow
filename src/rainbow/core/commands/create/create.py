@@ -27,7 +27,7 @@ from common import Decorators, CustomDate
 
 # IMPORTs local
 from rainbow.config import config
-from rainbow.core.misc.shared_memory import Shared
+from rainbow.core.utils import Shared
 from .utils.stereo import Stereo
 from .utils.sdo import AllSDOMetadata
 from .utils.fit import Polynomial

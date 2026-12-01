@@ -6,7 +6,7 @@ authors = [
 ]
 description = "3D visualization and re-projection of a solar protuberance."
 readme = "README.md"
-requires-python = ">=3.12.3"
+requires-python = ">=3.14.4"
 license = "MIT"
 dependencies = [
   "common",

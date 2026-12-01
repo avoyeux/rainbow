@@ -37,6 +37,7 @@ class BaseReProjection:
 
         Returns:
             CubeInformation: the heliographic cartesian positions.
+        todo change this so that it now uses the 'Borders' class and .minima
         """
 
         data.coords[0, :] = data.coords[0, :] * dx + data.xt_min

@@ -20,7 +20,7 @@ from common import Decorators
 
 # IMPORTs local
 from rainbow.config import config
-from rainbow.core.misc.shared_memory import Shared
+from rainbow.core.utils import Shared
 from .axes import Axes
 import numpy.typing as npt
 

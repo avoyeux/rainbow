@@ -70,7 +70,7 @@ class ProcessedFit(BaseFitProcessing):
         To reorder the data so that the cumulative distance is calculated properly for the fit.
         That means that the first axis to order should be the polar theta one.
         """
-        
+
         # RE-ORDER
         coords = np.stack([self.polar_theta, self.polar_r, self.angles], axis=0)
 
@@ -140,7 +140,7 @@ class ProcessedEnvelope(BaseFitProcessing):
         To reorder the data so that the cumulative distance is calculated properly for the fit.
         That means that the first axis to order should be the polar theta one.
         """
-        
+
         # RE-ORDER
         coords = np.stack([self.polar_theta, self.polar_r], axis=0)
 
@@ -196,7 +196,7 @@ class ProcessedEnvelope(BaseFitProcessing):
 
         # PARAMs update
         self.polynomial_parameters = params
-    
+
     def bordered_envelope(self) -> None:
         """
         To cut the envelope at the sun disk.
@@ -284,7 +284,7 @@ class Fitting2D:
                 as the feet.
             nb_of_points (int): the number of points to have in the final fit.
         """
-        
+
         # ATTRIBUTEs from args
         self.feet_sigma = feet_sigma
         self.polar_coords = polar_coords
@@ -346,16 +346,16 @@ class Fitting2D:
         return envelope 
 
 
-class ReProjectionProcessedPolynomial(ProcessedBorderedPolynomialFit, BaseReProjection):
+class ReProjectionProcessedPolynomial(BaseReProjection):
     """
     To get the processed polynomial 3D fit results and create the corresponding 2D envelopes.
     The processed polynomial fit was made so that the extremities stop at the Sun surface (when 
     possible). The envelope is processed so that the extremities stop at the Sun disk surface as
     seen by SDO (when possible).
+
+    todo take away base projection as inheritance. Not really needed given the code structure
     """
 
-    # ! double inheritance not necessary, might cause issues in the future
-    
     def __init__(
             self,
             filepath: str,
@@ -407,17 +407,10 @@ class ReProjectionProcessedPolynomial(ProcessedBorderedPolynomialFit, BaseReProj
         self.plots = test_plots
 
         # PARENTs
-        super().__init__(
-            filepath=filepath,
-            group_path=group_path,
-            polynomial_order=polynomial_order,
-            number_of_points=250,
-            dx=dx,
-        )
-        BaseReProjection.__init__(self)
+        super().__init__()
 
         # ATTRIBUTEs
-        self.paths = self.paths_setup()
+        self._paths = self._paths_setup()
         self.name = name
         self.dx = dx
         self.colour = colour
@@ -427,15 +420,15 @@ class ReProjectionProcessedPolynomial(ProcessedBorderedPolynomialFit, BaseReProj
         self.nb_of_points = number_of_points
         self.polynomial_order = polynomial_order
         self.create_envelope = create_envelope
-    
-    def paths_setup(self) -> dict[str, str]:
+
+    def _paths_setup(self) -> dict[str, str]:
         """
         To format the needed paths for the class.
 
         Returns:
             dict[str, str]: the formatted paths.
         """
-        return {'save': config.dir.temporary}
+        return {'save': config.dir.tmp}
 
     def reprocessed_fit_n_envelopes(self, index: int, sdo_pos: np.ndarray) -> FitWithEnvelopes:
         """
@@ -458,7 +451,7 @@ class ReProjectionProcessedPolynomial(ProcessedBorderedPolynomialFit, BaseReProj
                 data=self.cartesian_pos(fit_processed_3d, self.dx).coords,
                 sdo_pos=sdo_pos,
             ))
-        
+
         # FIT uniform processing
         fit_2D_uniform = ProcessedFit(
             polar_r=fit_2D_polar[0],
@@ -474,10 +467,9 @@ class ReProjectionProcessedPolynomial(ProcessedBorderedPolynomialFit, BaseReProj
                 coords=coords_uniform,
                 radius=self.envelope_radius,
             )
-            
+
             envelopes: list[FitEnvelopes] | None = []
             for envelope in envelopes_polar:
-                
                 # FIT envelope
                 fitting_method = Fitting2D(
                     polar_coords=envelope,
@@ -493,7 +485,7 @@ class ReProjectionProcessedPolynomial(ProcessedBorderedPolynomialFit, BaseReProj
                 if self.verbose > 0:
                     log = self.success_log(fitting_method, index)
                     if log != '': print(log, flush=self.flush)
-            
+
             # PLOT for testing
             if self.plots:
                 cube_date = self.get_cube_date(index)
@@ -505,7 +497,7 @@ class ReProjectionProcessedPolynomial(ProcessedBorderedPolynomialFit, BaseReProj
                 )
         else:
             envelopes = None
-        
+
         # DATA format
         fit_n_envelopes = FitWithEnvelopes(
             name=self.name,
@@ -525,7 +517,7 @@ class ReProjectionProcessedPolynomial(ProcessedBorderedPolynomialFit, BaseReProj
             ) if envelopes is not None else None,
         )
         return fit_n_envelopes
-        
+
     def success_log(self, instance: Fitting2D, index: int) -> str:
         """
         To log the success of the fit.
@@ -555,7 +547,7 @@ class ReProjectionProcessedPolynomial(ProcessedBorderedPolynomialFit, BaseReProj
                 "cube.\033[0m"
             )
         return log
-    
+
     def get_cube_date(self, index: int) -> str:
         """
         To get the date of the cube.
@@ -611,7 +603,7 @@ class ReProjectionProcessedPolynomial(ProcessedBorderedPolynomialFit, BaseReProj
         # PLOT fit
         plt.scatter(fit[1], fit[0], color='red', label='Fit points')
         plt.legend()
-        plt.savefig(os.path.join(self.paths['save'], filename), dpi=500)
+        plt.savefig(os.path.join(self._paths['save'], filename), dpi=500)
         plt.close()
         print(f'SAVED - {filename}', flush=self.flush)
 

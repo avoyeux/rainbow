@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 
 # IMPORTs local
-from rainbow.types import Borders
+from ..base import Border
 
 # TYPE ANNOTATIONs
 from typing import TYPE_CHECKING
@@ -28,7 +28,7 @@ class Extend:
     def __init__(
             self,
             params: npt.NDArray[np.float64],
-            borders: Borders,
+            border: Border,
             solar_r: float,
             dx: float,
             t_def: tuple[float, float] = (-0.2, 1.4),
@@ -43,8 +43,8 @@ class Extend:
         Arguments:
             params -- npt.NDArray[np.float64]
                 The polynomial coefficients.
-            borders -- Borders
-                The border information of the input parameters.
+            border -- Border
+                The cube border information of the input parameters.
             solar_r -- float
                 The radius of the Sun (in km).
             dx -- float
@@ -58,7 +58,7 @@ class Extend:
         # ARGs
         self._solar_r = solar_r
         self._params = params
-        self._borders = borders
+        self._border = border
         self._dx = dx
         self._t_def = t_def
         self._t_points = t_points
@@ -81,12 +81,12 @@ class Extend:
         return self._cartesian
 
     @property
-    def indices(self) -> tuple[npt.NDArray[np.uint16], Borders]:
+    def indices(self) -> tuple[npt.NDArray[np.uint16], Border]:
         """
         Gives the final, unique cube indices and the corresponding new cube border values.
 
         Returns:
-            tuple[npt.NDArray[np.uint16], Borders]
+            tuple[npt.NDArray[np.uint16], Border]
                 The final, unique cube indices and the corresponding new cube border values.
         """
         return self._indices
@@ -157,7 +157,7 @@ class Extend:
         new = coords.astype(np.float32, copy=True)
 
         # COORDs cartesian
-        new = new * self._dx + self._borders.minima
+        new = new * self._dx + self._border.minima
         return new
 
     def _to_unique(self, coords: npt.NDArray[np.float32]) -> npt.NDArray[np.int32]:
@@ -178,7 +178,7 @@ class Extend:
         new = np.rint(coords, dtype=np.int32)
         return np.unique(new, axis=1)
 
-    def _to_indices(self, cartesian: npt.NDArray[np.float32]) -> tuple[npt.NDArray[np.uint16], Borders]:
+    def _to_indices(self, cartesian: npt.NDArray[np.float32]) -> tuple[npt.NDArray[np.uint16], Border]:
         """
         Gives the final, unique cube indices and the corresponding new cube border values.
 
@@ -187,13 +187,13 @@ class Extend:
                 The cartesian positions of the cube voxels in km. Has shape (3, t_points).
 
         Returns:
-            tuple[npt.NDArray[np.uint16], Borders]
+            tuple[npt.NDArray[np.uint16], Border]
                 The final, unique cube indices and the corresponding new cube border values.
         """
 
         # INIT
         mins = cartesian.min(axis=1)
-        borders = Borders(*[float(val) for val in mins])
+        borders = Border(*[float(val) for val in mins])
 
         # INDICEs
         new = np.abs(cartesian - borders.minima) // self._dx # * abs() to be sure
