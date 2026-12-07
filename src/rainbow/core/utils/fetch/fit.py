@@ -5,7 +5,7 @@ information.
 from __future__ import annotations
 
 # IMPORTs local
-from ..base import Unique, Multiple
+from ..base import Voxel, UniqueVoxel
 
 # TYPE ANNOTATIONs
 from typing import TYPE_CHECKING
@@ -13,88 +13,39 @@ if TYPE_CHECKING:
     # IMPORTs third-party
     import numpy as np
     import numpy.typing as npt
-    from h5py import Dataset
-
-    # IMPORTs local
-    from ..base import Border
 
 # API public
-__all__ = ['Fit', 'UniqueFit']
+__all__ = ['Fit']
 
 
 
-class Base:
+class Fit[T: Voxel | UniqueVoxel]:
     """
-    To store the base information for the polynomial fit.
+    To store the polynomial fit parameters and corresponding border information.
     """
 
-    __slots__ = ('order', 'integration', 'border', '_data')
+    __slots__ = ('order', '_data')
 
-    def __init__(self, order: int, integration: int, border: Border, data: Dataset) -> None:
+    def __init__(self, order: int, data: T) -> None:
         """
-        Stores the base information of a polynomial fit.
+        todo update docstring
+        Stores the polynomial fit parameters and corresponding border information.
 
         Arguments:
             order -- int
                 The polynomial fit order.
-            integration -- int
-                The integration time in hours.
+            border -- Border
+                The border information of the cube.
             data -- Dataset
                 The polynomial fit parameters with shape (4, n_parameters).
         """
 
         # PUBLIC
         self.order = order
-        self.integration = integration
-        self.border = border
 
         # PRIVATE
         self._data = data
 
-
-class Fit(Multiple[np.float64], Base):
-    """
-    To store the polynomial fit parameters for a dataset with multiple cubes.
-    """
-
-    __slots__ = ()
-
-    def __init__(self, order: int, integration: int, border: Border, params: Dataset) -> None:
-        """
-        Stores the polynomial fit parameters for a dataset with multiple cubes.
-
-        Args:
-            order -- int
-                The polynomial fit order.
-            integration -- int
-                The integration time in hours.
-            border -- Border
-                The border information of the cube.
-            params -- Dataset
-                The polynomial fit parameters with shape (4, n_parameters).
-        """
-        super().__init__(order=order, integration=integration, border=border, data=params)
-
-
-class UniqueFit(Unique[np.float64], Base):
-    """
-    To store the polynomial fit parameters for a dataset with a single cube.
-    """
-
-    __slots__ = ()
-
-    def __init__(self, order: int, integration: int, border: Border, params: Dataset) -> None:
-        """
-        Stores the polynomial fit parameters for a dataset with a single cube.
-
-        Args:
-            order -- int
-                The polynomial fit order.
-            integration -- int
-                The integration time in hours.
-            border -- Border
-                The border information of the cube.
-            params -- Dataset
-                The polynomial fit parameters with shape (3, n_parameters).
-        """
-        super().__init__(order=order, integration=integration, border=border, data=params)
+    def __getitem__(self, item: int) -> npt.NDArray[np.float64]:
+        # todo add docstring
+        return self._data[item]

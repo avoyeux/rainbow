@@ -17,6 +17,8 @@ __all__ = [
     'QueueType',
     'SharedMemoryType',
     'ImageExtension',
+    'VisTypes',
+    'FileMode',
 ]
 
 # TYPEs
@@ -26,3 +28,5 @@ type JsLinkAlias = Any
 type CounterType[T] = multiprocessing.sharedctypes.Synchronized[T]
 type QueueType[T] = queue.Queue[T]
 type SharedMemoryType = multiprocessing.shared_memory.SharedMemory
+type VisTypes = list[Literal['sun', 'all']]
+type FileMode = Literal['r', 'w']

@@ -12,28 +12,29 @@ if TYPE_CHECKING:
     from h5py import Dataset
 
     # IMPORTs local
-    from ..base import Border, Unique, Multiple
-    from .fit import Fit, UniqueFit
+    from ..base import Voxel, UniqueVoxel
+    from .fit import Fit
 
 # API public
 __all__ = ['Data', 'UniqueData']
 
 
 
-class Base[T: Fit | UniqueFit]:
+class Data[T: Voxel | UniqueVoxel]:
     """
     To store voxels and corresponding fit parameters.
     """
 
-    __slots__ = ('border', 'fit', '_data')
+    __slots__ = ('integration', 'fit', '_data')
 
     def __init__(
             self,
-            data: Dataset,
-            border: Border,
-            fit: list[T] | None = None,
+            cube: T,
+            integration: int,
+            fit: list[Fit[T]]| None,
         ) -> None:
         """
+        todo update docstring
         Stores voxels and corresponding fit parameters.
 
         Arguments:
@@ -41,63 +42,25 @@ class Base[T: Fit | UniqueFit]:
                 The coordinates of the voxels.
             border -- Border
                 The border information of the voxels.
-            fit -- list[T] | None (default: None)
+            integration -- int
+                The integration time in hours. -1 for full integration. 0 for no integration.
+            fit -- list[T] | None
                 The fit parameters for the voxels. None if no fit parameters are available.
         """
 
         # PUBLIC
-        self.border = border
+        self.integration = integration
         self.fit = fit
 
         # PRIVATE
-        self._data = data
+        self._data = cube
+
+    def __getitem__(self, item: int) -> npt.NDArray[np.uint16]:
+        # todo add docstring
+        return self._data[item]
 
 
-class Data(Multiple[np.uint16], Base[Fit]):
-    """
-    To store voxels of multiple cubes and the corresponding fit parameters.
-    """
-
-    __slots__ = ()
-
-    def __init__(self, coords: Dataset, border: Border, fit: list[Fit] | None = None) -> None:
-        """
-        Stores voxels of multiple cubes and the corresponding fit parameters.
-
-        Arguments:
-            coords -- Dataset
-                The coordinates of the voxels of all the different cubes. Has shape (4, n_voxels).
-            border -- Border
-                The border information of the voxels.
-            fit -- list[Fit] | None (default: None)
-                The fit parameters for the voxels. None if no fit parameters are available.
-        """
-        super().__init__(data=coords, border=border, fit=fit)
-
-
-class UniqueData(Unique[np.uint16], Base[UniqueFit]):
-    """
-    To store voxels of a cube and the corresponding fit parameters.
-    """
-
-    __slots__ = ()
-
-    def __init__(
-            self,
-            coords: Dataset,
-            border: Border,
-            fit: list[UniqueFit] | None = None,
-        ) -> None:
-        """
-        Stores voxels of a cube and the corresponding fit parameters.
-
-        Arguments:
-            coords -- Dataset
-                The coordinates of the voxels for the cube.
-            border -- Border
-                The border information of the voxels.
-            fit -- list[UniqueFit] | None (default: None)
-                The fit parameters for the voxels of the cube. None if no fit parameters are
-                available.
-        """
-        super().__init__(data=coords, border=border, fit=fit)
+a = Data[Voxel]()  # type: ignore
+test = a[0]
+b = a.fit[0] if a.fit is not None else None
+val = b[0] if b is not None else None

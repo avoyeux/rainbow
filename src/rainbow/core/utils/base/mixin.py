@@ -11,11 +11,14 @@ if TYPE_CHECKING:
     import numpy.typing as npt
     from h5py import Dataset
 
-    class _HasData(Protocol):
+    # IMPORTs local
+    from .data import Voxel
+
+    class _HasData[T: np.generic](Protocol):
         """
         Attributes required for the 'Unique' and 'Multiple' mixins.
         """
-        _data: Dataset | npt.NDArray
+        _data: Voxel[T]
 
 # API public
 __all__ = ['Unique', 'Multiple']
@@ -29,7 +32,7 @@ class Unique[T: np.generic]:
 
     __slots__ = ()
 
-    def __getitem__(self: _HasData, item: int) -> npt.NDArray[T]:
+    def __getitem__(self: _HasData[T], item: int) -> npt.NDArray[T]:
         """
         The data values for a dataset containing a unique cube.
         The 'item' argument is just a placeholder.
@@ -52,7 +55,7 @@ class Multiple[T: np.generic]:
 
     __slots__ = ()
 
-    def __getitem__(self: _HasData, item: int) -> npt.NDArray[T]:
+    def __getitem__(self: _HasData[T], item: int) -> npt.NDArray[T]:
         """
         The data values for a dataset containing multiple cubes.
 
