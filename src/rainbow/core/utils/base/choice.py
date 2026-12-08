@@ -4,33 +4,42 @@ The possible choices when creating and fetching the data.
 from __future__ import annotations
 
 # TYPE ANNOTATIONs
-from typing import TypedDict, Literal
+from typing import TypedDict
 
 # API public
-__all__ = ['ChoiceType', 'ChoicesType', 'Choice', 'Choices']
+__all__ = ['Choice', 'Choices', 'Satellite']
 
 
 
-class ChoiceType(TypedDict):
+class ChoiceDict(TypedDict):
     """
     What to create/fetch for a given data type.
     """
 
     voxel: bool
-    fit: bool
+    full: bool
+    fit: list[int]  # fit orders to use
     integration: list[int]  # integration time in hours. -1 for full integration
 
 
-class ChoicesType(TypedDict):
+class SatelliteDict(TypedDict):
+    """
+    What to create/fetch for a given satellite.
+    """
+
+    los: bool
+    pos: bool
+
+
+class ChoicesDict(TypedDict):
     """
     What data types to create/fetch.
     """
 
-    raw: ChoiceType
-    clean: ChoiceType
-    los_sdo: bool
-    los_stereo: bool
-    pos: Literal['sdo', 'stereo', False]
+    raw: ChoiceDict
+    clean: ChoiceDict
+    sdo: SatelliteDict
+    stereo: SatelliteDict
 
 
 class Choice:
@@ -38,26 +47,60 @@ class Choice:
     To setup the choices for a given voxel data type.
     """
 
-    __slots__ = ('voxel', 'fit', 'integration', '_bool')
+    __slots__ = ('voxel', 'fit', 'full', 'integration', '_bool')
 
     def __init__(
             self,
-            choice: ChoiceType,
+            choice: ChoiceDict,
         ) -> None:
         """
         Sets up the choices for a given voxel data type.
 
         Arguments:
-            choice -- ChoiceType
+            choice -- ChoiceDict
                 The choices for the voxel data type.
         """
 
         self.voxel = choice.get('voxel', False)
-        self.fit = choice.get('fit', False)
+        self.fit = choice.get('fit', [])
+        self.full = choice.get('full', False)
         self.integration = choice.get('integration', [])
 
         # CACHE bool result
-        self._bool = self.voxel or self.fit or bool(self.integration)
+        self._bool = self.voxel or bool(self.fit) or bool(self.integration) or self.full
+
+    def __bool__(self) -> bool:
+        """
+        Whether any data was chosen by the choice.
+
+        Returns:
+            bool
+                Whether any data was chosen by the choice.
+        """
+        return self._bool
+
+
+class Satellite:
+    """
+    To setup the choices for a given satellite.
+    """
+
+    __slots__ = ('los', 'pos', '_bool')
+
+    def __init__(self, satellite: SatelliteDict) -> None:
+        """
+        Sets up the choices for a given satellite.
+
+        Arguments:
+            satellite -- SatelliteDict
+                The choices for the satellite.
+        """
+
+        self.los = satellite.get('los', False)
+        self.pos = satellite.get('pos', False)
+
+        # CACHE bool result
+        self._bool = self.los or self.pos
 
     def __bool__(self) -> bool:
         """
@@ -75,22 +118,21 @@ class Choices:
     To setup all the choices for the data creating, fetching and visualization.
     """
 
-    __slots__ = ('raw', 'clean', 'los_sdo', 'los_stereo', 'pos')
+    __slots__ = ('raw', 'clean', 'sdo', 'stereo')
 
     def __init__(
             self,
-            choices: ChoicesType,
+            choices: ChoicesDict,
         ) -> None:
         """
         Sets up all the choices for the data creating, fetching and visualization.
 
         Arguments:
-            choices -- ChoicesType
+            choices -- ChoicesDict
                 The choices for the data creating, fetching and visualization.
         """
 
         self.raw = Choice(choices.get('raw', {}))
         self.clean = Choice(choices.get('clean', {}))
-        self.los_sdo = choices.get('los_sdo', False)  #? keep as bool ?
-        self.los_stereo = choices.get('los_stereo', False)
-        self.pos = choices.get('pos', False)
+        self.sdo = Satellite(choices.get('sdo', {}))
+        self.stereo = Satellite(choices.get('stereo', {}))

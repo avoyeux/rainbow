@@ -8,88 +8,226 @@ import h5py
 
 # IMPORTs local
 from rainbow.config import config
-from .data import Data, UniqueData
-from ..base import Border, ChoicesType, Check
+from .fit import Fit
+from .data import Data, Cube, Satellite
+from ..base import Border, Check, Voxel, UniqueVoxel
 
 # TYPE ANNOTATIONs
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 if TYPE_CHECKING:
     # IMPORTs third-party
     import numpy as np
     import numpy.typing as npt
 
     # IMPORTs local
-    from rainbow.typing import FileMode
-    from ..base import Choices
+    from rainbow.typing import  ChoicesDict
+    from ..base import Choice, Choices, Satellite as SatelliteChoice
 
 # API public
-__all__ = ['All']
+__all__ = ['File']
 
 
 
-class All:
-    # todo add docstring
-    # todo add slots
+class File:
+    """
+    To store all the information needed from the HDF5 file.
+    """
 
     def __init__(
             self,
-            choices: ChoicesType,
-            mode = 'r',  #! Most likely not needed as this is fetch. Will see at the end.
+            choices: ChoicesDict,
         ) -> None:
-        # todo add docstring
+        """
+        Stores all the information needed from the HDF5 file.
 
-        self._choices = Check.choices(choices)
+        Arguments:
+            choices -- ChoicesDict
+                The data choices to fetch.
+        """
+
+        self.choices = Check.choices(choices)
 
         # DATA
-        self.raw: list[Data] = []
-        self.clean: list[Data] = []
-        self.los_sdo: Data | None = None
-        self.los_stereo: Data | None = None
-        self.pos: list[npt.NDArray[np.float32]] = []  #! JUST A PATCH FOR NOW
+        self.raw: Data | None = None
+        self.clean: Data | None = None
+        self.stereo: Satellite | None = None
+        self.sdo: Satellite | None = None
 
-        # OPEN
-        self._file = h5py.File(name=config.file.data, mode=mode)
+        # PLACEHOLDER
+        self.dx: float
+        self.dates: npt.NDArray[np.str_]
+        self.sdo_paths: npt.NDArray[np.str_]
+
+        # OPEN file
+        self._file = h5py.File(name=config.file.data, mode='r')
 
     def _update(self) -> None:
-        # todo add docstring
+        """
+        Updates all the information needed from the HDF5 file.
+        """
 
         # RAW
-        if self._choices.raw.voxel:
+        if self.choices.raw:
+            self.raw = self._populate(
+                path='Filtered/All',
+                choice=self.choices.raw,
+            )
 
-        # LINE OF SIGHTs
-        if self._choices.los_sdo:
-            border, coords = self._fetch_dataset(
-                'Filtered/SDO line of sight'
+        # CLEAN
+        if self.choices.clean:
+            self.clean = self._populate(
+                path='Filtered/Clean',
+                choice=self.choices.clean,
             )
-            self.los_sdo = Data(coords, border)
-        if self._choices.los_stereo:
-            border, coords = self._fetch_dataset(
-                'Filtered/SDO line of stereo'
-            )
-            self.los_stereo = Data(coords, border)
+
+        # SATELLITEs
+        if self.choices.sdo:
+            self.sdo = self._get_satellite('sdo', self.choices.sdo)
+        if self.choices.stereo:
+            self.stereo = self._get_satellite('stereo', self.choices.stereo)
+
+        # PLACEHOLDERs
+        self.dx = self._file['dx'][...]
+        self.dates = self._file['Dates'][...]
+        self.sdo_paths = self._file['SDO paths'][...]
+
+    def _get_satellite(self, sat: Literal['sdo', 'stereo'], choice: SatelliteChoice) -> Satellite:
+        """
+        Gets a given satellite data.
+
+        Arguments:
+            sat -- Literal['sdo', 'stereo']
+                The chosen satellite.
+            choice -- SatelliteChoice
+                The satellite choices to fetch.
+
+        Returns:
+            Satellite
+                The satellite data.
+        """
+
+        # LINE of SIGHT
+        if choice.los:
+            los: Voxel[np.uint16] = self._fetch_dataset(
+                path=f'Filtered/{sat.upper()} line of sight'
+            )  #type:ignore
+        else:
+            los = None
 
         # POSITIONs
-        if self._choices.pos == 'sdo':
-            path = 'SDO positions'
-            coords = self._file[path][...]
-            self.pos.append(coords)
-        if self._choices.pos == 'stereo':
-            path = 'STEREO B positions'
-            coords = self._file[path][...]
-            self.pos.append(coords)
+        if choice.pos:
+            pos = self._file[f'{sat.upper()} positions'][...]
+        else:
+            pos = None
 
+        # FORMAT
+        return Satellite(los=los, pos=pos)
 
-    def _fetch_dataset(self, path_group: str) -> tuple[Border, h5py.Dataset]:
-        # todo add docstring
+    def _populate(self, path: str, choice: Choice) -> Data:
+        """
+        Fetches the information for a given dataset that can contain integration and fit data.
 
-        group = self._file[path_group]
+        Arguments:
+            path -- str
+                The path to the dataset.
+            choice -- Choice
+                The choices to fetch.
+
+        Returns:
+            Data
+                The dataset data.
+        """
+
+        # INTEGRATIONs
+        cubes: list[Cube] = [None] * len(choice.integration)  #type:ignore
+        for i, integration in enumerate(choice.integration):
+            sub_path = path + f'/{integration} hours'
+            voxel = self._fetch_dataset(sub_path)
+
+            # FITs
+            fits = self._get_fit(sub_path, choice.fit)
+
+            # SAVE
+            cubes[i] = Cube(cube=voxel, fit=fits)
+
+        # FULL
+        if choice.full:
+            sub_path = path + '/Full'
+            voxel = self._fetch_dataset(sub_path, unique=True)
+
+            # FITs
+            fits = self._get_fit(sub_path, choice.fit, unique=True)
+
+            # SAVE
+            full: Cube[UniqueVoxel] = Cube(cube=voxel, fit=fits)  #type:ignore
+        else:
+            full = None
+
+        # SAVE
+        return Data(cubes=cubes, full=full)
+
+    def _get_fit(self, path: str, orders: list[int], unique: bool = False) -> list[Fit]:
+        """
+        Gets the fit data for a given dataset.
+
+        Arguments:
+            path -- str
+                The path to the dataset.
+            orders -- list[int]
+                The polynomial fit orders.
+            unique -- bool (default: False)
+                Whether the data contains a unique cube (3D) or multiple cubes (4D).
+
+        Returns:
+            list[Fit]
+                The fit data.
+        """
+
+        # FITs
+        orders = sorted(orders)
+        fits: list[Fit] = [None] * len(orders)  #type:ignore
+        for n, order in enumerate(orders):
+            sub_path = path + f'/{order} order'
+            voxel = self._fetch_dataset(sub_path, unique=unique, values='params')
+
+            # SAVE
+            fits[n] = Fit(order=order, data=voxel)
+        return fits
+
+    def _fetch_dataset(
+            self,
+            path: str,
+            unique: bool = False,
+            values: Literal['coords', 'params'] = 'coords',
+        ) -> Voxel | UniqueVoxel:
+        """
+        Fetches the dataset for a given path.
+
+        Arguments:
+            path -- str
+                The path to the dataset.
+            unique -- bool (default: False)
+                Whether the data contains a unique cube (3D) or multiple cubes (4D).
+            values -- Literal['coords', 'params'] (default: 'coords')
+                Whether to fetch the coordinates or the fit parameters.
+
+        Returns:
+            Voxel | UniqueVoxel
+                The dataset data.
+        """
+
+        # FETCH
+        group = self._file[path]
         border = Border(
             xt_min=group['xt_min'][...],
             yt_min=group['yt_min'][...],
             zt_min=group['zt_min'][...],
         )
-        coords = group['coords']
-        return border, coords
+        coords = group[values]
+
+        # FORMAT
+        if not unique: return Voxel(data=coords, border=border)
+        return UniqueVoxel(data=coords, border=border)
 
     def close(self) -> None:
         """

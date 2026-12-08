@@ -1,5 +1,5 @@
 """
-The main classes for pointing to the data.
+Main class to store voxels and corresponding fit parameters.
 """
 from __future__ import annotations
 
@@ -9,18 +9,17 @@ if TYPE_CHECKING:
     # IMPORTs third-party
     import numpy as np
     import numpy.typing as npt
-    from h5py import Dataset
 
     # IMPORTs local
     from ..base import Voxel, UniqueVoxel
     from .fit import Fit
 
 # API public
-__all__ = ['Data', 'UniqueData']
+__all__ = ['Data', 'Cube']
 
 
 
-class Data[T: Voxel | UniqueVoxel]:
+class Cube[T: Voxel | UniqueVoxel]:
     """
     To store voxels and corresponding fit parameters.
     """
@@ -30,22 +29,19 @@ class Data[T: Voxel | UniqueVoxel]:
     def __init__(
             self,
             cube: T,
-            integration: int,
-            fit: list[Fit[T]]| None,
+            integration: int = 0,
+            fit: list[Fit[T]]| None = None,
         ) -> None:
         """
-        todo update docstring
         Stores voxels and corresponding fit parameters.
 
         Arguments:
-            data -- Dataset
-                The coordinates of the voxels.
-            border -- Border
-                The border information of the voxels.
-            integration -- int
-                The integration time in hours. -1 for full integration. 0 for no integration.
-            fit -- list[T] | None
-                The fit parameters for the voxels. None if no fit parameters are available.
+            cube -- T
+                The cube of voxels with border information.
+            integration -- int (default: 0)
+                The integration time in hours. 0 for no integration.
+            fit -- list[T] | None (default: None)
+                The fit parameters for the voxels. None if no fit parameters are chosen.
         """
 
         # PUBLIC
@@ -56,11 +52,99 @@ class Data[T: Voxel | UniqueVoxel]:
         self._data = cube
 
     def __getitem__(self, item: int) -> npt.NDArray[np.uint16]:
-        # todo add docstring
+        """
+        The voxel coordinates for a given cube index.
+
+        Arguments:
+            item -- int
+                The index of the voxel in the cube.
+
+        Returns:
+            npt.NDArray[np.uint16]
+                The coordinates of the voxel. Has shape (3, n_voxels).
+        """
         return self._data[item]
 
 
-a = Data[Voxel]()  # type: ignore
-test = a[0]
-b = a.fit[0] if a.fit is not None else None
-val = b[0] if b is not None else None
+class Data:
+    """
+    To store all the data for a given set of integration times and fit orders.
+    """
+
+    __slots__ = ('_cubes', '_integrations', 'full')
+
+    def __init__(
+            self,
+            cubes: list[Cube[Voxel]] = [],
+            full: Cube[UniqueVoxel] | None = None,
+        ) -> None:
+        """
+        Stores all the data for a given set of integration times and fit orders.
+
+        Arguments:
+            cubes -- list[Cube[Voxel]]
+                The data for a given set of integration times and fit orders.
+            full -- Cube[UniqueVoxel] | None (default: None)
+                The full integration data. None if no full integration data is chosen.
+        """
+
+        # PUBLIC
+        self.full = full
+
+        # PRIVATE
+        self._cubes = cubes
+        self._integrations = [cube.integration for cube in cubes]
+
+    def __getitem__(self, item: int) -> Cube[Voxel]:
+        """
+        Gives the data for a given integration time.
+
+        Arguments:
+            item -- int
+                The index of the cube in the data.
+
+        Returns:
+            Cube[Voxel]
+                The data for a given integration time.
+        """
+        return self._cubes[item]
+
+    def get(self, integration: int = 0) -> Cube[Voxel]:
+        """
+        Gives the data for a given integration time.
+
+        Arguments:
+            integration -- int (default: 0)
+                The integration time in hours. 0 for no integration.
+
+        Returns:
+            Cube[Voxel]
+                The data for a given integration time.
+        """
+        return self._cubes[self._integrations.index(integration)]
+
+
+class Satellite:
+    """
+    To store the satellite data.
+    """
+
+    __slots__ = ('los', 'pos')
+
+    def __init__(
+            self,
+            los: Voxel[np.uint16] | None,
+            pos: npt.NDArray[np.float32] | None,
+        ) -> None:
+        """
+        Stores a given satellite data.
+
+        Arguments:
+            los -- Voxel[np.uint16] | None
+                The line of sight data. None if no line of sight data is chosen.
+            pos -- npt.NDArray[np.float32] | None (default: None)
+                The satellite position in cartesian space. None if no position data is chosen.
+        """
+
+        self.los = los
+        self.pos = pos

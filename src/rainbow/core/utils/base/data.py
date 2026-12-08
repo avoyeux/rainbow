@@ -20,7 +20,7 @@ __all__ = ['Border', 'Voxel', 'UniqueVoxel']
 
 class Border:
     """
-    Stores the border information for a cube.
+    To store the border information for a cube.
     """
 
     __slots__ = ('xt_min', 'yt_min', 'zt_min', '_minima')
@@ -45,30 +45,49 @@ class Border:
         self.zt_min = zt_min
 
         # UTILITY
-        self._minima = np.array(
-            object=[xt_min, yt_min, zt_min],
-            dtype=np.float32,
-        )[:, None]
+        self._minima: npt.NDArray[np.float32] = None  #type:ignore
 
     @property
     def minima(self) -> npt.NDArray[np.float32]:
         """
+        Lazy evaluation of the minimum cartesian coordinates of the cube (in km).
+
         Returns:
             npt.NDArray[np.float32]
                 The minimum cartesian coordinates of the cube (in km). Has shape (3, 1).
         """
+
+        # EVAL lazy
+        if self._minima is None:
+            self._minima = np.array(
+                object=[xt_min, yt_min, zt_min],
+                dtype=np.float32,
+            )[:, None]
         return self._minima
 
 
-
 class Voxel[T: np.generic]:
-    # todo add docstring
+    """
+    To store a dataset information with the values and corresponding border information.
+    The values have a time dimension (represents 4D space).
+    """
 
-    __slots__ = ('_coords', 'border')
+    __slots__ = ('_data', 'border')
 
-    def __init__(self, coords: Dataset | npt.NDArray[T], border: Border) -> None:  #? add annotation to numpy array ?
-        # todo add docstring
-        self._coords = coords
+    def __init__(self, data: Dataset | npt.NDArray[T], border: Border) -> None:
+        """
+        Storing the dataset information.
+        Contains the values and the corresponding border information.
+        The values have a time dimension (represents 4D space).
+
+        Arguments:
+            data -- Dataset | npt.NDArray[T]
+                The values with shape (4, n_voxels).
+            border -- Border
+                The border information of the voxels.
+        """
+
+        self._data = data
         self.border = border
 
     def __getitem__(self, item: int) -> npt.NDArray[T]:
@@ -84,18 +103,32 @@ class Voxel[T: np.generic]:
                 The data values of the specified cube.
         """
 
-        data_filter = self._coords[0, :] == item
-        return self._coords[data_filter]
+        data_filter = self._data[0, :] == item
+        return self._data[data_filter]
 
 
 class UniqueVoxel[T: np.generic]:
-    # todo add docstring
+    """
+    To store a dataset information with the values and corresponding border information.
+    The values have no time dimension (represents 3D space).
+    """
 
-    __slots__ = ('_coords', 'border')
+    __slots__ = ('_data', 'border')
 
-    def __init__(self, coords: Dataset | npt.NDArray[T], border: Border) -> None:  #? add annotation to numpy array ?
-        # todo add docstring
-        self._coords = coords
+    def __init__(self, data: Dataset | npt.NDArray[T], border: Border) -> None:
+        """
+        Storing the dataset information.
+        Contains the values and the corresponding border information.
+        The values have no time dimension (represents 3D space).
+
+        Arguments:
+            data -- Dataset | npt.NDArray[T]
+                The values with shape (3, n_values).
+            border -- Border
+                The border information of the voxels.
+        """
+
+        self._data = data
         self.border = border
 
     def __getitem__(self, item: Any) -> npt.NDArray[T]:
@@ -104,11 +137,11 @@ class UniqueVoxel[T: np.generic]:
         The 'item' argument is just a placeholder.
 
         Arguments:
-            item -- int
+            item -- Any
                 Placeholder.
 
         Returns:
             npt.NDArray[T]
                 The data values of the cube.
         """
-        return self._coords[...]
+        return self._data[...]

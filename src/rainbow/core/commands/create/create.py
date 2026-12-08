@@ -46,6 +46,13 @@ if TYPE_CHECKING:
 # API public
 __all__ = ['Create']
 
+# todo group names: integration, fit, params, All, Clean
+#todo need to think about the 'Raw' group as it seems it only has one group inside it
+#todo change structure so that integrated inside 'Filtered'
+#todo take away time indexes
+#todo change 'STEREO B positions' to 'STEREO positions'
+#todo change 'IAS paths' to 'SDO paths'
+
 
 
 class Create(BaseHDF5Protuberance):

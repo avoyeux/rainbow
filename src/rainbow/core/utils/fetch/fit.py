@@ -4,15 +4,15 @@ information.
 """
 from __future__ import annotations
 
-# IMPORTs local
-from ..base import Voxel, UniqueVoxel
-
 # TYPE ANNOTATIONs
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     # IMPORTs third-party
     import numpy as np
     import numpy.typing as npt
+
+    # IMPORTs local
+    from ..base import Voxel, UniqueVoxel
 
 # API public
 __all__ = ['Fit']
@@ -28,16 +28,13 @@ class Fit[T: Voxel | UniqueVoxel]:
 
     def __init__(self, order: int, data: T) -> None:
         """
-        todo update docstring
         Stores the polynomial fit parameters and corresponding border information.
 
         Arguments:
             order -- int
                 The polynomial fit order.
-            border -- Border
-                The border information of the cube.
-            data -- Dataset
-                The polynomial fit parameters with shape (4, n_parameters).
+            data -- T
+                The polynomial fit parameters and corresponding border information.
         """
 
         # PUBLIC
@@ -47,5 +44,15 @@ class Fit[T: Voxel | UniqueVoxel]:
         self._data = data
 
     def __getitem__(self, item: int) -> npt.NDArray[np.float64]:
-        # todo add docstring
+        """
+        The polynomial fit parameters for a given voxel index.
+
+        Arguments:
+            item -- int
+                The index of the voxel in the cube.
+
+        Returns:
+            npt.NDArray[np.float64]
+                The polynomial fit parameters of the voxel. Has shape (4, n_parameters).
+        """
         return self._data[item]
