@@ -33,6 +33,8 @@ class File:
     To store all the information needed from the HDF5 file.
     """
 
+    __slots__ = ('_file', '_choices', 'raw', 'clean', 'stereo', 'sdo', 'dx', 'dates', 'sdo_paths')
+
     def __init__(
             self,
             choices: ChoicesDict,
@@ -45,7 +47,7 @@ class File:
                 The data choices to fetch.
         """
 
-        self.choices = Check.choices(choices)
+        self._choices = Check.choices(choices)
 
         # DATA
         self.raw: Data | None = None
@@ -61,30 +63,33 @@ class File:
         # OPEN file
         self._file = h5py.File(name=config.file.data, mode='r')
 
-    def _update(self) -> None:
+        # RUN
+        self._run()
+
+    def _run(self) -> None:
         """
         Updates all the information needed from the HDF5 file.
         """
 
         # RAW
-        if self.choices.raw:
+        if self._choices.raw:
             self.raw = self._populate(
                 path='Filtered/All',
-                choice=self.choices.raw,
+                choice=self._choices.raw,
             )
 
         # CLEAN
-        if self.choices.clean:
+        if self._choices.clean:
             self.clean = self._populate(
                 path='Filtered/Clean',
-                choice=self.choices.clean,
+                choice=self._choices.clean,
             )
 
         # SATELLITEs
-        if self.choices.sdo:
-            self.sdo = self._get_satellite('sdo', self.choices.sdo)
-        if self.choices.stereo:
-            self.stereo = self._get_satellite('stereo', self.choices.stereo)
+        if self._choices.sdo:
+            self.sdo = self._get_satellite('sdo', self._choices.sdo)
+        if self._choices.stereo:
+            self.stereo = self._get_satellite('stereo', self._choices.stereo)
 
         # PLACEHOLDERs
         self.dx = self._file['dx'][...]
@@ -139,24 +144,34 @@ class File:
         """
 
         # INTEGRATIONs
-        cubes: list[Cube] = [None] * len(choice.integration)  #type:ignore
-        for i, integration in enumerate(choice.integration):
+        cubes: list[Cube[Voxel]] = []
+        for integration in choice.integration:
+            if not integration: continue
             sub_path = path + f'/{integration} hours'
-            voxel = self._fetch_dataset(sub_path)
+
+            # COORDs
+            if integration.voxel:
+                voxel = self._fetch_dataset(sub_path)
+            else:
+                voxel = None
 
             # FITs
-            fits = self._get_fit(sub_path, choice.fit)
+            fits = self._get_fit(sub_path, integration.fit)
 
             # SAVE
-            cubes[i] = Cube(cube=voxel, fit=fits)
+            cube: Cube[Voxel] = Cube(cube=voxel, fit=fits)  #type:ignore
+            cubes.append(cube)
 
         # FULL
         if choice.full:
             sub_path = path + '/Full'
-            voxel = self._fetch_dataset(sub_path, unique=True)
+            if choice.full.voxel:
+                voxel = self._fetch_dataset(sub_path, unique=True)
+            else:
+                voxel = None
 
             # FITs
-            fits = self._get_fit(sub_path, choice.fit, unique=True)
+            fits = self._get_fit(sub_path, choice.full.fit, unique=True)
 
             # SAVE
             full: Cube[UniqueVoxel] = Cube(cube=voxel, fit=fits)  #type:ignore

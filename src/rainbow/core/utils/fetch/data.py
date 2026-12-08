@@ -28,7 +28,7 @@ class Cube[T: Voxel | UniqueVoxel]:
 
     def __init__(
             self,
-            cube: T,
+            cube: T | None = None,
             integration: int = 0,
             fit: list[Fit[T]]| None = None,
         ) -> None:
@@ -36,8 +36,8 @@ class Cube[T: Voxel | UniqueVoxel]:
         Stores voxels and corresponding fit parameters.
 
         Arguments:
-            cube -- T
-                The cube of voxels with border information.
+            cube -- T | None (default: None)
+                The cube of voxels with border information. None if no cube data is chosen.
             integration -- int (default: 0)
                 The integration time in hours. 0 for no integration.
             fit -- list[T] | None (default: None)
@@ -59,10 +59,16 @@ class Cube[T: Voxel | UniqueVoxel]:
             item -- int
                 The index of the voxel in the cube.
 
+        Raises:
+            ValueError
+                If the voxel data is None.
+
         Returns:
             npt.NDArray[np.uint16]
                 The coordinates of the voxel. Has shape (3, n_voxels).
         """
+
+        if self._data is None: raise ValueError('Voxel data is None. No getitem possible.')
         return self._data[item]
 
 

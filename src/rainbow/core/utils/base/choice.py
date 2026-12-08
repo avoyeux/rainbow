@@ -4,11 +4,20 @@ The possible choices when creating and fetching the data.
 from __future__ import annotations
 
 # TYPE ANNOTATIONs
-from typing import TypedDict
+from typing import TypedDict, NotRequired
 
 # API public
-__all__ = ['Choice', 'Choices', 'Satellite']
+__all__ = ['Choice', 'Choices', 'Satellite', 'Integration']
 
+
+class IntegrationDict(TypedDict):
+    """
+    What to create/fetch for a given integration time.
+    """
+
+    hours: NotRequired[int]  # integration time in hours. 0 for no integration
+    voxel: NotRequired[bool]
+    fit: NotRequired[list[int]] # fit orders to use
 
 
 class ChoiceDict(TypedDict):
@@ -16,10 +25,8 @@ class ChoiceDict(TypedDict):
     What to create/fetch for a given data type.
     """
 
-    voxel: bool
-    full: bool
-    fit: list[int]  # fit orders to use
-    integration: list[int]  # integration time in hours. -1 for full integration
+    integration: NotRequired[list[IntegrationDict]]
+    full: NotRequired[IntegrationDict]  # No need to set hours
 
 
 class SatelliteDict(TypedDict):
@@ -27,8 +34,8 @@ class SatelliteDict(TypedDict):
     What to create/fetch for a given satellite.
     """
 
-    los: bool
-    pos: bool
+    los: NotRequired[bool]
+    pos: NotRequired[bool]
 
 
 class ChoicesDict(TypedDict):
@@ -36,10 +43,47 @@ class ChoicesDict(TypedDict):
     What data types to create/fetch.
     """
 
-    raw: ChoiceDict
-    clean: ChoiceDict
-    sdo: SatelliteDict
-    stereo: SatelliteDict
+    raw: NotRequired[ChoiceDict]
+    clean: NotRequired[ChoiceDict]
+    sdo: NotRequired[SatelliteDict]
+    stereo: NotRequired[SatelliteDict]
+
+
+class Integration:
+    """
+    To setup the choices for a given integration time.
+    """
+
+    __slots__ = ('hours', 'voxel', 'fit', '_bool')
+
+    def __init__(
+            self,
+            choice: IntegrationDict,
+        ) -> None:
+        """
+        Sets up the choices for a given integration time.
+
+        Arguments:
+            choice -- IntegrationDict
+                The choices for the integration time.
+        """
+
+        self.hours = choice.get('hours', 0)
+        self.voxel = choice.get('voxel', False)
+        self.fit = choice.get('fit', [])
+
+        # CACHE bool result
+        self._bool = bool(self.voxel) or bool(self.fit)
+
+    def __bool__(self) -> bool:
+        """
+        Whether any data was chosen by the choice.
+
+        Returns:
+            bool
+                Whether any data was chosen by the choice.
+        """
+        return self._bool
 
 
 class Choice:
@@ -47,7 +91,7 @@ class Choice:
     To setup the choices for a given voxel data type.
     """
 
-    __slots__ = ('voxel', 'fit', 'full', 'integration', '_bool')
+    __slots__ = ('full', 'integration', '_bool')
 
     def __init__(
             self,
@@ -61,13 +105,14 @@ class Choice:
                 The choices for the voxel data type.
         """
 
-        self.voxel = choice.get('voxel', False)
-        self.fit = choice.get('fit', [])
-        self.full = choice.get('full', False)
-        self.integration = choice.get('integration', [])
+        self.full = Integration(choice.get('full', {}))
+        self.integration = [
+            Integration(integration)
+            for integration in choice.get('integration', [])
+        ]
 
         # CACHE bool result
-        self._bool = self.voxel or bool(self.fit) or bool(self.integration) or self.full
+        self._bool = bool(self.integration) or bool(self.full)
 
     def __bool__(self) -> bool:
         """

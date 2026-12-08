@@ -48,9 +48,9 @@ class BaseHdf5Creator:
         the constant instant attributes.
 
         Args:
-            filename -- str.
+            filename -- str
                 The filename of the HDF5 file to create.
-            compression_lvl -- int | None. Default = 9.
+            compression_lvl -- int | None (default: 9)
                 The gzip compression level.
         """
 
@@ -318,37 +318,6 @@ class BaseHDF5Protuberance(BaseHdf5Creator):
         # ADD group
         self.add_group(group, raw, data_name)
         return group
-
-    def to_index_pos(self, coords: np.ndarray, unique: bool = False) -> tuple[np.ndarray, dict]:
-        """
-        Converts the coordinates from km to indexes and returns the indexes with the new borders.
-
-        Args:
-            coords (np.ndarray): the coordinates in km (can have shape (3, n) or (4, n)).
-            unique (bool, optional): if True, the unique indexes are returned. Defaults to False.
-
-        Returns:
-            tuple[np.ndarray, dict]: the coordinates in indexes and the new borders.
-        """
-        
-        # BORDERs new
-        if coords.shape[0] == 3:
-            x_min, y_min, z_min = np.min(coords, axis=1)
-        else:
-            _, x_min, y_min, z_min = np.min(coords, axis=1)
-        x_min = x_min if x_min <= self.volume.xt_min else self.volume.xt_min  # ? why like this?
-        y_min = y_min if y_min <= self.volume.yt_min else self.volume.yt_min
-        z_min = z_min if z_min <= self.volume.zt_min else self.volume.zt_min
-        new_borders = self.create_borders((x_min, y_min, z_min))
-
-        # COORDs indexes
-        coords[-3, :] -= x_min
-        coords[-2, :] -= y_min
-        coords[-1, :] -= z_min
-        coords[-3:, :] /= self.volume.dx
-        coords = np.round(coords).astype(int)
-        if unique: coords = np.unique(coords, axis=1)
-        return coords, new_borders     
 
     def dx_to_dict(self) -> dict[str, str | float]:
         """
