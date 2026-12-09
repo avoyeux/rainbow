@@ -10,6 +10,7 @@ from typing import TypedDict, NotRequired
 __all__ = ['Choice', 'Choices', 'Satellite', 'Integration']
 
 
+
 class IntegrationDict(TypedDict):
     """
     What to create/fetch for a given integration time.

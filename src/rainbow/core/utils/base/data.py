@@ -45,7 +45,7 @@ class Border:
         self.zt_min = zt_min
 
         # UTILITY
-        self._minima: npt.NDArray[np.float32] = None  #type:ignore
+        self._minima: npt.NDArray[np.float32] | None = None
 
     @property
     def minima(self) -> npt.NDArray[np.float32]:
@@ -60,7 +60,7 @@ class Border:
         # EVAL lazy
         if self._minima is None:
             self._minima = np.array(
-                object=[xt_min, yt_min, zt_min],
+                object=[self.xt_min, self.yt_min, self.zt_min],
                 dtype=np.float32,
             )[:, None]
         return self._minima
