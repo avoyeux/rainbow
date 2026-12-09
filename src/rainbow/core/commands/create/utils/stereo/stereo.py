@@ -42,6 +42,8 @@ class Stereo:
     To get and fit the STEREO positions.
     """
 
+    __slots__ = ('_processes', '_dates', '_nb_files', '_positions')
+
     def __init__(
             self,
             dates: list[datetime],
@@ -77,6 +79,8 @@ class Stereo:
     @property
     def positions(self) -> npt.NDArray[np.float32]:
         """
+        The STEREO positions in Cartesian coordinates in the Carrington reference frame.
+
         Returns:
             npt.NDArray[np.float32]
                 The positions in Cartesian coordinates in the Carrington reference frame. The shape

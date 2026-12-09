@@ -13,6 +13,9 @@ import h5py
 import sparse
 import numpy as np
 
+# IMPORTs local
+from .utils import Border
+
 # TYPE ANNOTATIONs
 from typing import final, TypeVar, TYPE_CHECKING
 if TYPE_CHECKING:
@@ -22,19 +25,6 @@ if TYPE_CHECKING:
     ValuesType = TypeVar("ValuesType", bound=ValuesAliases)
     DictValuesType = TypeVar("DictValuesType", bound=ValuesAliases | dict)
 
-
-
-@dataclass(slots=True, repr=False, eq=False)
-class VolumeInfo:
-    """
-    To save basic volumetric protuberance data from a .save file.
-    """
-
-    # VALUEs in km
-    dx: float
-    xt_min: float
-    yt_min: float
-    zt_min: float
 
 
 class BaseHdf5Creator:
@@ -218,63 +208,16 @@ class BaseHDF5Protuberance(BaseHdf5Creator):
         # CONSTANTs
         self.solar_r = 6.96e5  # in km
 
-        # PLACEHOLDERs
-        self.volume: VolumeInfo
-
-    def create_borders(
-            self,
-            values: tuple[float, float, float],
-        ) -> dict[str, dict[str, str | float]]:
-        """
-        Gives the border information for the data.
-
-        Args:
-            values (tuple[float, float, float]): the xmin, ymin, zmin value in km.
-
-        Returns:
-            dict[str, dict[str, str | float]]: the border information.
-        """
-
-        info = {
-            'xt_min': {
-                'data': values[0],
-                'unit': 'km',
-                'description': (
-                    "The minimum X-axis Carrington Heliographic Coordinates value for each data "
-                    "cube.\nThe X-axis in Carrington Heliographic Coordinates points towards the "
-                    "First Point of Aries."
-                ),
-            }, 
-            'yt_min': {
-                'data': values[1],
-                'unit': 'km',
-                'description': (
-                    "The minimum Y-axis Carrington Heliographic Coordinates value for each data "
-                    "cube.\nThe Y-axis in Carrington Heliographic Coordinates points towards the "
-                    "ecliptic's eastern horizon."
-                ),
-            },
-            'zt_min': {
-                'data': values[2],
-                'unit': 'km',
-                'description': (
-                    "The minimum Z-axis Carrington Heliographic Coordinates value for each data "
-                    "cube.\nThe Z-axis in Carrington Heliographic Coordinates points towards "
-                    "Sun's north pole."
-                ),
-            },
-        }
-        return info
-
     def add_cube(
             self,
             group: h5py.File | h5py.Group,
             data: sparse.COO,
             data_name: str,
             values: int | float | None = None,
-            borders: dict[str, dict[str, str | float]] | None = None,
+            border: Border | None = None,
         ) -> h5py.File | h5py.Group:
         """
+        todo update docstring
         To add to an h5py.Group, the data and metadata of a cube index spare.COO object. This takes
         also into account the border information.
 
@@ -295,7 +238,7 @@ class BaseHDF5Protuberance(BaseHdf5Creator):
         raw = {
             'description': "Default",
             'coords': {
-                'data': data.coords.astype('uint16'),
+                'data': data.coords.astype(np.uint16),
                 'unit': 'none',
                 'description': (
                     "The index coordinates of the initial voxels.\nThe shape is (4, N) where the "
@@ -313,23 +256,8 @@ class BaseHDF5Protuberance(BaseHdf5Creator):
             },
         }
         # BORDERs add
-        if borders is not None: raw.update(borders) # ? it was |= before, same operation ? #type:ignore
+        if border is not None: raw.update(border.dictionary) #? it was |= before, same operation ? #type:ignore
 
         # ADD group
         self.add_group(group, raw, data_name)
         return group
-
-    def dx_to_dict(self) -> dict[str, str | float]:
-        """
-        Returns the voxel resolution in a dictionary.
-
-        Returns:
-            dict[str, str | float]: the voxel resolution information.
-        """
-
-        dx_dict = {
-            'data': self.volume.dx,  # ? maybe let dx be a method argument
-            'unit': 'km',
-            'description': "The voxel resolution in kilometers.",
-        }
-        return dx_dict

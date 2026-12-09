@@ -80,7 +80,6 @@ class Polynomial:
             precision_nb: int = int(1e6), 
             processes: int = 1,
             verbose: int = 0,
-            flush: bool = False,
         ) -> None:
         """
         todo update docstring
@@ -110,7 +109,6 @@ class Polynomial:
         # CONFIG
         self._processes = processes
         self._verbose = verbose
-        self._flush = flush
 
         # AXES ORDER init
         self._axes = Axes(data.coords.shape).order
@@ -328,7 +326,6 @@ class Polynomial:
             'south_sigma': self.south_sigma,
             'leg_threshold': self.leg_threshold,
             'verbose': self._verbose,
-            'flush': self._flush,
         }
 
         # RUN processes
