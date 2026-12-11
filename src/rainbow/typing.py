@@ -9,7 +9,9 @@ import multiprocessing.shared_memory
 import multiprocessing.sharedctypes
 
 # IMPORTs local
-from rainbow.core.utils.base.choice import ChoiceDict, ChoicesDict, SatelliteDict, IntegrationDict
+from rainbow.core.utils.base.choice.dict import (
+    ChoiceDict, ChoicesDict, SatelliteDict, IntegrationDict,
+)
 
 # TYPE ANNOTATIONs
 from typing import TYPE_CHECKING, Any, Literal

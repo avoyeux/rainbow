@@ -1,147 +1,216 @@
 """
-The base data formatting classes used throughout the project.
+To store a dataset information.
 """
 from __future__ import annotations
 
-# IMPORTs third-party
-import numpy as np
+# IMPORTs standard
+from abc import ABC, abstractmethod
+
+# IMPORTs local
+from .convert import Voxel, Fit as VFit, Base as VBase
 
 # TYPE ANNOTATIONs
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     # IMPORTs third-party
+    import numpy as np
     import numpy.typing as npt
     from h5py import Dataset
 
+    # IMPORTs local
+    from .border import Border
+
 # API public
-__all__ = ['Border', 'Voxel', 'UniqueVoxel']
+__all__ = ['Base', 'Data', 'Fit']
 
 
 
-class Border:
+class Base[T: np.generic](ABC):
     """
-    To store the border information for a cube.
-    """
-
-    __slots__ = ('xt_min', 'yt_min', 'zt_min', '_minima')
-
-    def __init__(self, xt_min: float, yt_min: float, zt_min: float) -> None:
-        """
-        Storing the border information of a given cube.
-        The 'minima' property exists to make ndarray computations easier.
-
-        Arguments:
-            xt_min -- float
-                The minimum cartesian x-coordinate of the cube (in km).
-            yt_min -- float
-                The minimum cartesian y-coordinate of the cube (in km).
-            zt_min -- float
-                The minimum cartesian z-coordinate of the cube (in km).
-        """
-
-        # BORDERs
-        self.xt_min = xt_min
-        self.yt_min = yt_min
-        self.zt_min = zt_min
-
-        # UTILITY
-        self._minima: npt.NDArray[np.float32] | None = None
-
-    @property
-    def minima(self) -> npt.NDArray[np.float32]:
-        """
-        Lazy evaluation of the minimum cartesian coordinates of the cube (in km).
-
-        Returns:
-            npt.NDArray[np.float32]
-                The minimum cartesian coordinates of the cube (in km). Has shape (3, 1).
-        """
-
-        # EVAL lazy
-        if self._minima is None:
-            self._minima = np.array(
-                object=[self.xt_min, self.yt_min, self.zt_min],
-                dtype=np.float32,
-            )[:, None]
-        return self._minima
-
-
-class Voxel[T: np.generic]:
-    """
-    To store a dataset information with the values and corresponding border information.
-    The values have a time dimension (represents 4D space).
+    Base class to store a dataset information.
+    The data can be of shape (4, n_values) or (3, n_values).
+    todo add picklable support
     """
 
-    __slots__ = ('_data', 'border')
+    __slots__ = ('_data', 'border', '_date', 'dx')
 
-    def __init__(self, data: Dataset | npt.NDArray[T], border: Border) -> None:
+    def __init__(
+            self,
+            data: Dataset | npt.NDArray[T],
+            border: Border,
+            date: str | npt.NDArray[np.str_] | Dataset,
+            dx: float,
+        )  -> None:
         """
-        Storing the dataset information.
-        Contains the values and the corresponding border information.
-        The values have a time dimension (represents 4D space).
+        Stores the dataset information.
+        Contains the values and the corresponding information.
+        The values can be of shape (4, n_values) or (3, n_values).
 
         Arguments:
             data -- Dataset | npt.NDArray[T]
-                The values with shape (4, n_voxels).
+                The values with shape (4, n_values) or (3, n_values).
             border -- Border
-                The border information of the voxels.
+                The border information of the data.
+            date -- str | npt.NDArray[np.str_] | Dataset
+                The date observation of the data set. Same format as header['DATE_OBS'].
+                If a dataset, it is expected to have shape (n_values,) and to be of dtype str.
+            dx -- float
+                The grid spacing of the data (in km).
         """
 
-        self._data = data
+        # PUBLIC
+        self.dx = dx
         self.border = border
 
-    def __getitem__(self, item: int) -> npt.NDArray[T]:
+        # PRIVATE
+        self._data = data
+        self._date = date
+
+    @abstractmethod
+    def __getitem__(self, item: int) -> VBase:
         """
-        The data values for a dataset containing multiple cubes.
+        The values for a single time index.
 
         Arguments:
             item -- int
-                The cube index for which to fetch the data values.
+                The time index for which to fetch the data values.
 
         Returns:
-            npt.NDArray[T]
-                The data values of the specified cube.
+            VBase
+                The data values of the specified time index, with the corresponding information.
+        """
+        ...
+
+    def _get_item(self, item: int) -> tuple[npt.NDArray[T], str]:
+        """
+        Get the values and date for a single time index.
+
+        Arguments:
+            item -- int
+                The time index for which to fetch the data values.
+
+        Returns:
+            tuple[npt.NDArray[T], str]
+                The data values of the specified time index, with the corresponding information.
         """
 
-        data_filter = self._data[0, :] == item
-        return self._data[data_filter]
+        if self._data.shape[0] == 4:
+            data_filter = self._data[0, ...] == item
+            values = self._data[data_filter]
+            date: str = self._date[item]
+        else:
+            values = self._data[...]
+            date: str = self._date if isinstance(self._date, str) else self._date[...]  #type:ignore
+        return values, date
 
 
-class UniqueVoxel[T: np.generic]:
+class Data(Base[np.uint16]):
     """
     To store a dataset information with the values and corresponding border information.
-    The values have no time dimension (represents 3D space).
+    The values can be of shape (4, n_values) or (3, n_values).
     """
 
-    __slots__ = ('_data', 'border')
+    __slots__ = ()
 
-    def __init__(self, data: Dataset | npt.NDArray[T], border: Border) -> None:
+    def __init__(
+            self,
+            data: Dataset | npt.NDArray[np.uint16],
+            border: Border,
+            date: str | npt.NDArray[np.str_] | Dataset,
+            dx: float,
+        )  -> None:
         """
         Storing the dataset information.
-        Contains the values and the corresponding border information.
-        The values have no time dimension (represents 3D space).
+        Contains the values and the corresponding information.
+        The values can be of shape (4, n_values) or (3, n_values).
 
         Arguments:
-            data -- Dataset | npt.NDArray[T]
-                The values with shape (3, n_values).
+            data -- Dataset | npt.NDArray[np.uint16]
+                The values with shape (4, n_values) or (3, n_values).
             border -- Border
-                The border information of the voxels.
+                The border information of the data.
+            date -- str | npt.NDArray[np.str_] | Dataset
+                The date observation of the data set. Same format as header['DATE_OBS'].
+                If a dataset, it is expected to have shape (n_values,) and to be of dtype str.
+            dx -- float
+                The grid spacing of the data (in km).
         """
+        super().__init__(data, border, date, dx)
 
-        self._data = data
-        self.border = border
-
-    def __getitem__(self, item: Any) -> npt.NDArray[T]:
+    def __getitem__(self, item: int) -> Voxel:
         """
-        The data values for a dataset containing a unique cube.
-        The 'item' argument is just a placeholder.
+        The values for a single time index.
 
         Arguments:
-            item -- Any
-                Placeholder.
+            item -- int
+                The time index for which to fetch the data values.
 
         Returns:
-            npt.NDArray[T]
-                The data values of the cube.
+            Voxel
+                The data values of the specified time index, with the corresponding information.
         """
-        return self._data[...]
+
+        values, date = self._get_item(item)
+        voxel = Voxel(
+            indices=values,
+            date=date,
+            dx=self.dx,
+            border=self.border,
+        )
+        return voxel
+
+
+class Fit(Base[np.float64]):
+    """
+    To store the polynomial fit parameters and corresponding border information.
+    """
+
+    __slots__ = ()
+
+    def __init__(
+            self,
+            data: Dataset | npt.NDArray[np.float64],
+            border: Border,
+            date: str | npt.NDArray[np.str_] | Dataset,
+            dx: float,
+        )  -> None:
+        """
+        Storing the dataset information.
+        Contains the values and the corresponding information.
+        The values can be of shape (4, n_values) or (3, n_values).
+
+        Arguments:
+            data -- Dataset | npt.NDArray[np.uint16]
+                The values with shape (4, n_values) or (3, n_values).
+            border -- Border
+                The border information of the data.
+            date -- str | npt.NDArray[np.str_] | Dataset
+                The date observation of the data set. Same format as header['DATE_OBS'].
+                If a dataset, it is expected to have shape (n_values,) and to be of dtype str.
+            dx -- float
+                The grid spacing of the data (in km).
+        """
+        super().__init__(data, border, date, dx)
+
+    def __getitem__(self, item: int) -> VFit:
+        """
+        The values for a single time index.
+
+        Arguments:
+            item -- int
+                The time index for which to fetch the data values.
+
+        Returns:
+            VFit
+                The polynomial fit parameters of the specified time index, with the corresponding
+                information.
+        """
+
+        values, date = self._get_item(item)
+        fit = VFit(
+            params=values,
+            date=date,
+            dx=self.dx,
+            border=self.border,
+        )
+        return fit

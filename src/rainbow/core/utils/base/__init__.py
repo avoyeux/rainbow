@@ -2,6 +2,7 @@
 Contains the base building blocks for the whole project.
 """
 
-from .data import Border, Voxel, UniqueVoxel
-from .choice import Choice, Choices, Satellite
-from .check import Check
+from .border import Border
+from .convert import Voxel, Fit as VFit, Base as VBase
+from .data import Base, Data, Fit
+from .choice import Choice, Choices, Satellite, Integration, Check

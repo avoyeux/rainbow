@@ -8,12 +8,11 @@ import h5py
 
 # IMPORTs local
 from rainbow.config import config
-from .fit import Fit
-from .data import Data, Cube, Satellite
-from ..base import Border, Check, Voxel, UniqueVoxel
+from .data import SubGroup, Satellite, Group
+from ..base import Border, Check, Data, Fit
 
 # TYPE ANNOTATIONs
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, overload
 if TYPE_CHECKING:
     # IMPORTs third-party
     import numpy as np
@@ -50,18 +49,18 @@ class File:
         self._choices = Check.choices(choices)
 
         # DATA
-        self.raw: Data | None = None
-        self.clean: Data | None = None
+        self.raw: Group | None = None
+        self.clean: Group | None = None
         self.stereo: Satellite | None = None
         self.sdo: Satellite | None = None
 
-        # PLACEHOLDER
-        self.dx: float
-        self.dates: npt.NDArray[np.str_]
-        self.sdo_paths: npt.NDArray[np.str_]
-
         # OPEN file
         self._file = h5py.File(name=config.file.data, mode='r')
+
+        # FETCH
+        self.dx = float(self._file['dx'][...])
+        self.dates: h5py.Dataset =  self._file['SDO dates']
+        self.sdo_paths: h5py.Dataset = self._file['SDO paths']
 
         # RUN
         self._run()
@@ -91,11 +90,6 @@ class File:
         if self._choices.stereo:
             self.stereo = self._get_satellite('stereo', self._choices.stereo)
 
-        # PLACEHOLDERs
-        self.dx = self._file['dx'][...]
-        self.dates = self._file['Dates'][...]
-        self.sdo_paths = self._file['SDO paths'][...]
-
     def _get_satellite(self, sat: Literal['sdo', 'stereo'], choice: SatelliteChoice) -> Satellite:
         """
         Gets a given satellite data.
@@ -113,22 +107,22 @@ class File:
 
         # LINE of SIGHT
         if choice.los:
-            los: Voxel[np.uint16] = self._fetch_dataset(
+            los = self._fetch_dataset(
                 path=f'Filtered/{sat.upper()} line of sight'
-            )  #type:ignore
+            )
         else:
             los = None
 
         # POSITIONs
         if choice.pos:
-            pos = self._file[f'{sat.upper()} positions'][...]
+            pos: npt.NDArray[np.float32] = self._file[f'{sat.upper()} positions'][...]
         else:
             pos = None
 
         # FORMAT
         return Satellite(los=los, pos=pos)
 
-    def _populate(self, path: str, choice: Choice) -> Data:
+    def _populate(self, path: str, choice: Choice) -> Group:
         """
         Fetches the information for a given dataset that can contain integration and fit data.
 
@@ -139,12 +133,12 @@ class File:
                 The choices to fetch.
 
         Returns:
-            Data
-                The dataset data.
+            Group
+                All the data for a given set of integration times and fit orders.
         """
 
         # INTEGRATIONs
-        cubes: list[Cube[Voxel]] = []
+        cubes: list[SubGroup] = []
         for integration in choice.integration:
             if not integration: continue
             sub_path = path + f'/{integration} hours'
@@ -159,29 +153,29 @@ class File:
             fits = self._get_fit(sub_path, integration.fit)
 
             # SAVE
-            cube: Cube[Voxel] = Cube(cube=voxel, fit=fits)  #type:ignore
+            cube = SubGroup(data=voxel, fit=fits)
             cubes.append(cube)
 
         # FULL
         if choice.full:
             sub_path = path + '/Full'
             if choice.full.voxel:
-                voxel = self._fetch_dataset(sub_path, unique=True)
+                voxel = self._fetch_dataset(sub_path)
             else:
                 voxel = None
 
             # FITs
-            fits = self._get_fit(sub_path, choice.full.fit, unique=True)
+            fits = self._get_fit(sub_path, choice.full.fit)
 
             # SAVE
-            full: Cube[UniqueVoxel] = Cube(cube=voxel, fit=fits)  #type:ignore
+            full = SubGroup(data=voxel, fit=fits)
         else:
             full = None
 
         # SAVE
-        return Data(cubes=cubes, full=full)
+        return Group(cubes=cubes, full=full)
 
-    def _get_fit(self, path: str, orders: list[int], unique: bool = False) -> list[Fit]:
+    def _get_fit(self, path: str, orders: list[int]) -> list[Fit]:
         """
         Gets the fit data for a given dataset.
 
@@ -190,8 +184,6 @@ class File:
                 The path to the dataset.
             orders -- list[int]
                 The polynomial fit orders.
-            unique -- bool (default: False)
-                Whether the data contains a unique cube (3D) or multiple cubes (4D).
 
         Returns:
             list[Fit]
@@ -203,31 +195,49 @@ class File:
         fits: list[Fit] = [None] * len(orders)  #type:ignore
         for n, order in enumerate(orders):
             sub_path = path + f'/{order} order'
-            voxel = self._fetch_dataset(sub_path, unique=unique, values='params')
+            fit  = self._fetch_dataset(sub_path, values='params')
 
             # SAVE
-            fits[n] = Fit(order=order, data=voxel)
+            fits[n] = fit
         return fits
+
+    @overload  # default
+    def _fetch_dataset(
+            self,
+            path: str,
+            values: Literal['coords'] = ...,
+        ) -> Data: ...
+
+    @overload  # fit
+    def _fetch_dataset(
+            self,
+            path: str,
+            values: Literal['params'],
+        ) -> Fit: ...
+
+    @overload  # fallback
+    def _fetch_dataset(
+            self,
+            path: str,
+            values: Literal['coords', 'params'] = ...,
+        ) -> Data | Fit: ...
 
     def _fetch_dataset(
             self,
             path: str,
-            unique: bool = False,
             values: Literal['coords', 'params'] = 'coords',
-        ) -> Voxel | UniqueVoxel:
+        ) -> Data | Fit:
         """
         Fetches the dataset for a given path.
 
         Arguments:
             path -- str
                 The path to the dataset.
-            unique -- bool (default: False)
-                Whether the data contains a unique cube (3D) or multiple cubes (4D).
             values -- Literal['coords', 'params'] (default: 'coords')
                 Whether to fetch the coordinates or the fit parameters.
 
         Returns:
-            Voxel | UniqueVoxel
+            Data | Fit
                 The dataset data.
         """
 
@@ -241,8 +251,21 @@ class File:
         coords = group[values]
 
         # FORMAT
-        if not unique: return Voxel(data=coords, border=border)
-        return UniqueVoxel(data=coords, border=border)
+        if values == 'coords':
+            data = Data(
+                data=coords,
+                border=border,
+                date=self.dates,
+                dx=self.dx,
+            )
+        else:
+            data = Fit(
+                data=coords,
+                border=border,
+                date=self.dates,
+                dx=self.dx,
+            )
+        return data
 
     def close(self) -> None:
         """
