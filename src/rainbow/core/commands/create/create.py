@@ -8,8 +8,8 @@ from __future__ import annotations
 # IMPORTs standard
 import os
 import re
-import glob
 import multiprocessing as mp
+from glob import glob
 from datetime import datetime
 
 # IMPORTs third-party
@@ -27,11 +27,9 @@ from common import Decorators, CustomDate
 
 # IMPORTs local
 from rainbow.config import config
-from rainbow.core.utils import Shared
-from .utils.stereo import Stereo
-from .utils.sdo import AllSDOMetadata
-from .utils.fit import Polynomial
-from .base import VolumeInfo, BaseHDF5Protuberance
+from rainbow.core.utils import Shared, Check, Date
+from .utils import Border, Stereo, Sdo, Polynomial, Dx, Feet
+from .base import BaseHDF5Protuberance
 
 # TYPE ANNOTATIONs
 from typing import Any, Callable, cast, TYPE_CHECKING
@@ -41,7 +39,7 @@ if TYPE_CHECKING:
     from sitools2.clients.sdo_data import SdoData
 
     # IMPORTs local
-    from rainbow.typing import QueueType
+    from rainbow.typing import QueueType, ChoicesDict
 
 # API public
 __all__ = ['Create']
@@ -49,9 +47,6 @@ __all__ = ['Create']
 # todo group names: integration, fit, params, All, Clean
 #todo need to think about the 'Raw' group as it seems it only has one group inside it
 #todo change structure so that integrated inside 'Filtered'
-#todo take away time indexes
-#todo change 'STEREO B positions' to 'STEREO positions'
-#todo change 'IAS paths' to 'SDO paths'
 
 
 
@@ -60,16 +55,10 @@ class Create(BaseHDF5Protuberance):
     To create cubes with and/or without feet in an HDF5 file.
     """
 
-    # CONSTANTs
-    _weird_stereo_datetime0: datetime = datetime(2012, 7, 24, 20, 6, 44)
-    _weird_stereo_datetime1: datetime = datetime(2012, 7, 24, 20, 16, 44)
-
     def __init__(
             self,
-            filename: str  = 'data.h5',
-            integration_time: list[int] = [24],
-            polynomial_points: int = int(1e6),
-            polynomial_order: list[int] = [3, 4, 5],
+            choices: ChoicesDict,
+            points: int = int(1e6),
             feet_lon_lat: tuple[tuple[float, float], tuple[float, float]] = (
                 (-177, 14.5),
                 (-163.5, -16.5),
@@ -77,7 +66,6 @@ class Create(BaseHDF5Protuberance):
             feet_sigma: float = 1e-4,
             south_leg_sigma: float = 5,
             leg_threshold: float = 0.03,
-            full: bool = False,
             no_feet: bool = False,
             compression_lvl: int | None = 9,
             processes: int = 1,
@@ -85,6 +73,7 @@ class Create(BaseHDF5Protuberance):
             flush: bool = False,
         ) -> None:
         """
+        todo update docstring
         To create the cubes with and/or without feet in an HDF5 file.
 
         Args:
@@ -127,42 +116,40 @@ class Create(BaseHDF5Protuberance):
                 Whether to flush the prints.
         """
 
-        # MULTIPROCESSING setup
-        self._processes = processes
-
         # PARENT
-        super().__init__(filename, compression_lvl)
+        super().__init__(config.file.data, compression_lvl)
 
-        # CONSTANTs
-        self._sdo_metadata: list[SdoData] = AllSDOMetadata().sdo_metadata
-        self._max_len: int = len(self._sdo_metadata)
-        self._nb_processes: int = min(self._processes, self._max_len)
-        self._feet_options: list[str] = ['', ' with feet'] if not no_feet else ['']
-        self._first_datetime: datetime = self._sdo_metadata[0].date_obs #type:ignore
-
-        # ARGUMENTs
-        self._integration_time = [time * 3600 for time in integration_time]
-        self._polynomial_order = polynomial_order
-        self._polynomial_points = polynomial_points
-        self._feet_sigma = feet_sigma
-        self._south_leg_sigma = south_leg_sigma
-        self._leg_threshold = leg_threshold
-        self._full = full  # deciding to add the heavy sky coords arrays.
-        self._no_feet = no_feet
+        # CONFIG
+        self._processes = processes
         self._verbose = verbose
         self._flush = flush
 
-        # PLACEHOLDERs
-        self._dx: dict[str, str | float]  # information and value of the spatial resolution
-        self._paths: dict[str, str]  # the paths to the different directories
-        self._cube_numbers: list[int] # the cube numbers
-        self._dates_seconds: list[int]  # the dates in seconds
-        self._feet: astropy.coordinates.SkyCoord  # the feet positions
-        self._cube_pattern: re.Pattern[str]  # the pattern for the .save cubes
-        self._date_pattern: re.Pattern[str]  # the pattern for the STEREO B 30.4nm dates
+        # CHOICEs
+        self._choices = Check.choices(choices)
 
-        # SETUP attributes
-        self._setup_attributes(feet_lon_lat)
+        # CONSTANTs
+        self._sdo = Sdo()
+        # self._sdo_metadata: list[SdoData] = Sdo().metadata
+        # self._max_len: int = len(self._sdo_metadata)
+        # self._nb_processes: int = min(self._processes, self._max_len)
+        self._feet_options: list[str] = ['', ' with feet'] if not no_feet else ['']  # ! change this
+        # self._first_datetime: datetime = self._sdo_metadata[0].date_obs
+
+        # ARGUMENTs
+        # self._integration_time = [time * 3600 for time in integration_time]
+        self._polynomial_points = points
+        # self._feet_sigma = feet_sigma
+        # self._south_leg_sigma = south_leg_sigma
+        # self._leg_threshold = leg_threshold
+        self._no_feet = no_feet
+
+        # SETUP
+        self._paths = self._setup_path()
+        self._feet = self._setup_feet(feet_lon_lat)
+        self._border, self._dx = self._defaults()
+        self._date = self._get_date()
+        self._sdo = Sdo()
+        self._stereo = Stereo()
 
         # RUN
         self._create()
@@ -172,7 +159,7 @@ class Create(BaseHDF5Protuberance):
         Gives the directory and file paths as a dictionary.
 
         Returns:
-            dict[str, str].
+            dict[str, str]
                 The directory and file paths.
         """
 
@@ -184,132 +171,42 @@ class Create(BaseHDF5Protuberance):
         }
         return paths
 
-    def _setup_patterns(self) -> tuple[re.Pattern[str], re.Pattern[str]]:
-        """
-        The regular expression patterns used.
+    def _get_date(self) -> Date:
+        # todo add docstring
 
-        Returns:
-            tuple[re.Pattern[str], re.Pattern[str]]: the regular expression patterns for the .save
-                cubes and the intensities STEREO B 30.4nm.
-        """
-
-        # PATTERNs
-        cube_pattern = re.compile(r'cube(\d{3})\.save')
-        date_pattern = re.compile(
-            r'(?P<number>\d{4})_(?P<date>\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})\.\d{3}\.png'
+        # STEREO files
+        paths_stereo = sorted(glob(os.path.join(self._paths['intensities'], '*.png')))
+        pattern = re.compile(
+                    r'(?P<number>\d{4})_(?P<date>\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})\.\d{3}\.png'
         )
-        return cube_pattern, date_pattern
 
-    def _setup_attributes(
-            self,
-            feet_lon_lat: tuple[tuple[float, float], tuple[float, float]],
-        ) -> None:
-        """
-        Multiple instance attributes are defined here. Function is only here to not flood the
-        __init__ method.
-
-        Args:
-            feet_lon_lat (tuple[tuple[float, float], tuple[float, float]]):
-                the longitude and latitude positions for the added feet
-                (i.e. ((lon1, lat1), (lon2, lat2))).
-        """
-
-        # FEET and PATTERNs
-        self._feet = self._setup_feet(feet_lon_lat)
-        self._cube_pattern, self._date_pattern = self._setup_patterns()
-
-        # PATHs create
-        self._paths = self._setup_path()
-
-        # FILEPATHs cubes
-        filepaths = glob.glob(os.path.join(self._paths['cubes'], 'cube*.save'))
-
-        # NUMBERs cubes
-        cube_numbers = [  # * keep this as it is used for the raw data
-            int(matched.group(1))
-            for filepath in filepaths
-            if (matched := self._cube_pattern.match(os.path.basename(filepath))) is not None
+        # DATEs
+        matches = [
+            matched
+            for path in paths_stereo
+            if (matched := pattern.match(os.path.basename(path))) is not None
         ]
-        self._numbers = sorted(cube_numbers)
-        self._cube_numbers = self._cube_numbers_to_cube_index(self._numbers)
-
-        # DATEs in seconds
-        self._dates_seconds = [
-            self._datetime_to_seconds(date=cast(datetime, metadata.date_obs))
-            for metadata in self._sdo_metadata
+        stereo_dates = [
+            datetime.strptime(matched.group('date'), '%Y-%m-%dT%H-%M-%S')
+            for matched in matches
         ]
+        dates = Date(stereo_dates)
+        return dates
 
-    def _datetime_to_seconds(self, date: datetime) -> int:
-        """
-        To convert a datetime object to seconds since the first datetime.
+    def _defaults(self) -> tuple[Border, Dx]:
+        #todo add docstring
 
-        Args:
-            date (datetime): the datetime object to convert.
+        # FIRST file
+        cube = scipy.io.readsav(os.path.join(self._paths['cubes'], f"cube000.save"))
 
-        Returns:
-            int: the number of seconds since the first datetime.
-        """
-        return round((date - self._first_datetime).total_seconds())
-
-    def _cube_numbers_to_cube_index(self, cube_indexes: list[int]) -> list[int]:
-        """
-        To convert the cube numbers to the new cube indexes (given the cadence of 1 minute).
-
-        Args:
-            cube_indexes (list[int]): the initial cube indexes.
-
-        Returns:
-            list[int]: the new cube indexes given the cadence of 1 minute.
-        """
-
-        stereo_filepaths = sorted(glob.glob(os.path.join(self._paths['intensities'], '*.png')))
-
-        # INDEX to date
-        cube_to_date = {
-            int(matched.group('number')): self._stereo_to_sdo_date_conversion(matched)
-            for filepath in stereo_filepaths
-            if (matched := self._date_pattern.match(os.path.basename(filepath))) is not None
-        }
-
-        # DATEs of initial cubes
-        cube_dates = [cube_to_date[index] for index in cube_indexes]
-
-        # DATEs to new indexes
-        date_to_index: dict[datetime, int] = {
-            cast(datetime, meta.date_obs): index
-            for index, meta in enumerate(self._sdo_metadata)
-        }
-
-        # INDEXEs new
-        cube_indexes = [date_to_index[date] for date in cube_dates]
-        return cube_indexes
-
-    def _stereo_to_sdo_date_conversion(self, matched: re.Match[str]) -> datetime:
-        """
-        To convert the STEREO B 30.4nm date to a corresponding SDO datetime object.
-        If statements are needed as not all dates are exactly the same when comparing with SDO.
-
-        Args:
-            matched (re.Match[str]): the matched object from the filename of the STEREO
-                acquisitions.
-
-        Returns:
-            datetime: the datetime object corresponding to an SDO date.
-        """
-
-        # DATETIME
-        date = datetime.strptime(matched.group('date'), '%Y-%m-%dT%H-%M-%S')
-
-        # CONVERSION (with some weird cases)
-        if date.second == 13:
-            date = date.replace(second=19)
-        elif date == self._weird_stereo_datetime0:
-            date = datetime(2012, 7, 24, 20, 7, 19)
-        elif date == self._weird_stereo_datetime1:
-            date = datetime(2012, 7, 24, 20, 20, 31)
-        elif date.second == 44:
-            date = date.replace(second=43)
-        return date
+        # BORDER n RESOLUTION
+        border = Border(
+            xt_min=cube.xt_min,
+            yt_min=cube.yt_min,
+            zt_min=cube.zt_min,
+        )
+        dx = Dx(cube.dx)
+        return border, dx
 
     def _setup_feet(
             self,
@@ -328,7 +225,7 @@ class Create(BaseHDF5Protuberance):
         """
 
         # FEET setup
-        feet_pos = np.empty((3, 2), dtype='float64')
+        feet_pos = np.empty((3, 2), dtype=np.float64)
         feet_pos[0, :] = np.array([lon_lat[0][0], lon_lat[1][0]])
         feet_pos[1, :] = np.array([lon_lat[0][1], lon_lat[1][1]])
         feet_pos[2, :] = self.solar_r
@@ -348,55 +245,6 @@ class Create(BaseHDF5Protuberance):
         )
         return feet
 
-    def _get_cube_dates_info(self) -> dict[str, dict[str, str | np.ndarray]]:
-        """
-        Gives the cube numbers and dates information. 
-
-        Returns:
-            dict[str, dict[str, str | np.ndarray]]: the data and metadata for the cube numbers and
-                dates.
-        """
-
-        # METADATA
-        cube_numbers_info = {
-            'data': np.array(self._cube_numbers).astype(np.uint16),
-            'unit': 'none',
-            'description': (
-                "The cubes time indexes (i.e. the first row of the data) where there is volumetric"
-                " data. This is only true for the raw data and the filtered one (not for the "
-                "integrated data)." 
-            ),
-        }
-        cube_dates_info = {
-            'data': np.array([
-                cast(datetime, meta.date_obs).strftime("%Y-%m-%dT%H-%M-%S")
-                for meta in self._sdo_metadata
-            ]).astype('S19'),
-            'unit': 'none',
-            'description': (
-                "The dates of the SDO acquisitions for which a STEREO B 30.4nm acquisition exists."
-            ),
-        }
-        ias_path_info = {  
-            'data': np.array([
-                cast(str, meta.ias_location)
-                for meta in self._sdo_metadata
-            ]).astype('S40'),
-            'unit': 'none',
-            'description': (
-                "The IAS server paths to the SDO FITS files corresponding to the dates given in "
-                "the 'Dates' dataset."
-            ),
-        }
-
-        # SAVE reformat
-        information = {
-            'Time indexes': cube_numbers_info,
-            'Dates': cube_dates_info,
-            'IAS paths': ias_path_info,
-        }
-        return information
-
     @Decorators.running_time
     def _create(self) -> None:
         """
@@ -405,31 +253,17 @@ class Create(BaseHDF5Protuberance):
 
         with h5py.File(os.path.join(self._paths['save'], self.filename), 'w') as H5PYFile:
 
-            # BORDERs
-            cube = scipy.io.readsav(
-                os.path.join(self._paths['cubes'], f"cube{self._numbers[0]:03d}.save"),
-            )
-            self.volume = VolumeInfo(
-                dx=float(cube.dx),
-                xt_min=float(cube.xt_min),
-                yt_min=float(cube.yt_min),
-                zt_min=float(cube.zt_min),
-            )
-            self._dx = self.dx_to_dict()
-            values = (cube.xt_min, cube.yt_min, cube.zt_min)
-            init_borders = self.create_borders(values)
-
             # METADATA global
             self._foundation(H5PYFile)
 
             # DATA raw
-            self._raw_group(H5PYFile, init_borders)
+            self._raw_group(H5PYFile)
 
             # DATA filtered
-            self._filtered_group(H5PYFile, init_borders)
+            self._filtered_group(H5PYFile)
 
             # DATA integrated
-            self._integrated_group(H5PYFile, init_borders)
+            self._integrated_group(H5PYFile)
 
             # DATA polynomial
             if self._polynomial_order: self._polynomial_group(H5PYFile)
@@ -456,251 +290,22 @@ class Create(BaseHDF5Protuberance):
         metadata = self.main_metadata()
         metadata['description'] += description
 
-        # METADATA
-        meta_info = self._get_cube_dates_info()
-        sdo_info = self._get_pos_sdo_info()
-        stereo_info = self._get_pos_stereo_info()
-
         # RUN information
-        run_info = self._get_run_information()
+        feet = self._get_run_information()
 
         # UPDATE file
         self.add_dataset(H5PYFile, metadata)
-        self.add_dataset(H5PYFile, self._dx, 'dx')
-        for key in meta_info.keys(): self.add_dataset(H5PYFile, meta_info[key], key)
-        self.add_dataset(H5PYFile, sdo_info, 'SDO positions')
-        self.add_dataset(H5PYFile, stereo_info, 'STEREO B positions')
-        self.add_group(H5PYFile, run_info, 'Specific information')
+        self.add_dataset(H5PYFile, self._dx.dictionary, 'dx')
+        self.add_group(H5PYFile, self._sdo.dictionary, 'SDO')
+        self.add_group(H5PYFile, self._stereo.dictionary, 'STEREO')
+        self.add_group(H5PYFile, run_info, 'Feet')
 
-    def _get_run_information(self) -> dict[str, dict[str, str | int | float]]:
-        """
-        Gives information on the thresholds and weights used for the data creation.
 
-        Returns:
-            dict[str, dict[str, str | int | float]]: the data and metadata for the run information.
-        """
-
-        # RUN information
-        feet_sigma = {
-            'value': self._feet_sigma,
-            'unit': 'none',
-            'description': (
-                "The sigma uncertainty in the feet used during the curve fitting of the data "
-                "points. The lower the value, the higher the weight given to the feet positions."
-            ),
-        }
-        leg_threshold = {
-            'value': self._leg_threshold,
-            'unit': 'none',
-            'description': (
-                "The threshold used to filter the data in the feet curve fitting. The lower the "
-                "value, the less data is considered to be part of the 'left' leg. Information "
-                "used with the leg sigma (as a the weight for the leg can be different than for "
-                "the two unique voxel representing the feet)."
-            ),
-        }
-        leg_sigma = {
-            'value': self._south_leg_sigma,
-            'unit': 'none',
-            'description': (
-                "The sigma uncertainty in the south leg used during the curve fitting of the data "
-                "points. The lower the value, the higher the weight given to the south leg."
-            ),
-        }
-
-        # INFORMATION formatting
-        information = {
-            'Feet sigma': feet_sigma,
-            'Leg threshold': leg_threshold,
-            'Leg sigma': leg_sigma,
-        }
-        return information
 
     @Decorators.running_time
-    def _get_pos_sdo_info(self) -> dict[str, str | np.ndarray]:
+    def _raw_group(self, H5PYFile: h5py.File) -> None:
         """
-        Gives the SDO satellite position information in Cartesian Heliocentric Coordinates.
-
-        Returns:
-            dict[str, str | np.ndarray]: the data and metadata for the SDO satellite position
-        """
-
-        # COORDs
-        coordinates = self._get_pos_code(
-            data=[metadata.ias_location for metadata in self._sdo_metadata], 
-            function=self._get_pos_sdo_sub,
-        )
-
-        # DATA formatting
-        information = {
-            'data': coordinates,
-            'unit': 'km',
-            'description': (
-                "The position of the SDO satellite during the observations in cartesian "
-                "heliocentric coordinates.\nThe shape of the data is (N, 3) where N represents "
-                "the time indexes for the data and the 3 the x, y, z position of the satellite."
-            ),
-        }
-        return information
-
-    @Decorators.running_time
-    def _get_pos_stereo_info(self) -> dict[str, str | npt.NDArray[np.float32]]:
-        """
-        Gives the STEREO B satellite positions information in Cartesian Heliocentric Coordinates.
-
-        Returns:
-            dict[str, str | npt.NDArray[np.float32]].
-                the data and metadata for the STEREO B satellite positions.
-        """
-
-        stereo = Stereo(
-            dates=[meta.date_obs for meta in self._sdo_metadata],  #type:ignore
-            processes=self._processes,
-        )
-
-        # DATA formatting
-        information = {
-            'data': stereo.positions,
-            'unit': 'km',
-            'description': (
-                "The position of the STEREO B satellite during the observations in cartesian "
-                "heliocentric coordinates.\nThe shape of the data is (N, 3) where N "
-                "represents the time indexes for the data and the 3 the x, y, z position of the "
-                "satellite.\n Some of the positions are not initially available so they were "
-                "interpolated using a cubic spline."
-            ),
-        }
-        return information
-
-    def _get_pos_code(
-            self,
-            data: np.recarray | list[str],
-            function: Callable[
-                [QueueType, QueueType[tuple[int, np.ndarray]]],
-                None,
-            ],
-        ) -> npt.NDArray[np.float32]:
-        """
-        To multiprocess the getting of the positions of the SDO and STEREO B satellites.
-
-        Args:
-            data (np.recarray | list[str]): the data information for SDO or STEREO B.
-            function (typing.Callable[[QueueType, QueueType], None]): the function
-                used for each process to get the position of the satellite.
-
-        Returns:
-            np.ndarray: the position of the satellite in cartesian heliocentric coordinates.
-        """
-
-        # SETUP multiprocessing
-        manager = mp.Manager()
-        input_queue: QueueType[tuple[int, str] | None] = manager.Queue()
-        output_queue: QueueType[tuple[int, np.ndarray]] = manager.Queue()
-        for i in range(self._max_len): input_queue.put((i, data[i]))
-        for _ in range(self._nb_processes): input_queue.put(None)
-
-        # RUN processes
-        processes: list[mp.Process] = [None] * self._nb_processes  #type:ignore
-        for i in range(self._nb_processes):
-            p = mp.Process(target=function, args=(input_queue, output_queue))
-            p.start()
-            processes[i] = p
-        for p in processes: p.join()
-
-        # RESULTs formatting
-        coordinates_list: list[np.ndarray] = [None] * self._max_len  #type:ignore
-        while not output_queue.empty():
-            identifier, result = output_queue.get()
-            coordinates_list[identifier] = result
-        coordinates = np.stack(coordinates_list, axis=0, dtype=np.float32)
-        return coordinates
-
-    @staticmethod
-    def _get_pos_sdo_sub(
-            input_queue: QueueType[tuple[int, str] | None],
-            output_queue: QueueType[tuple[int, np.ndarray]],
-        ) -> None:
-        """
-        To get the position of the SDO satellite.
-
-        Args:
-            input_queue (QueueType[tuple[int, str]] | None): the input information for
-                identification and SDO information.
-            output_queue (QueueType[tuple[int, np.ndarray]]): to save the results outside the
-                function.
-        """
-
-        while True:
-            # CHECK queue
-            arguments = input_queue.get()
-            if arguments is None: return
-            identification, filepath = arguments
-
-            # DATA hdu
-            header = astropy.io.fits.getheader(filepath, 1)
-            coords = sunpy.coordinates.frames.HeliographicCarrington(
-                header['CRLN_OBS'] * u.deg,
-                header['CRLT_OBS'] * u.deg,
-                header['DSUN_OBS'] * u.m,
-                obstime=header['DATE-OBS'],
-                observer='self',
-            )
-            coords = coords.represent_as(astropy.coordinates.CartesianRepresentation)
-
-            # CONVERSION to km
-            result = np.array([
-                coords.x.to(u.km).value,
-                coords.y.to(u.km).value,
-                coords.z.to(u.km).value,
-            ])
-            output_queue.put((identification, result))
-
-    @staticmethod
-    def _get_pos_stereo_sub(
-            input_queue: QueueType[tuple[int, np.recarray] | None],
-            output_queue: QueueType[tuple[int, np.ndarray]],
-        ) -> None:
-        """
-        To get the position of the STEREO B satellite.
-
-        Args:
-            input_queue (QueueType[tuple[int, np.recarray]] | None): the input information for
-                identification and SDO information.
-            output_queue (QueueType[tuple[int, np.ndarray]]): to save the results outside the
-                function.
-        """
-
-        while True:
-            # CHECK queue
-            arguments = input_queue.get()
-            if arguments is None: return
-            identification, information_recarray = arguments
-
-            # DATA
-            date = CustomDate(information_recarray.strdate)
-            stereo_date = (
-                f'{date.year}-{date.month}-{date.day}T{date.hour}:{date.minute}:{date.second}'
-            )
-            coords = sunpy.coordinates.frames.HeliographicCarrington(
-                information_recarray.lon * u.deg,
-                information_recarray.lat * u.deg,
-                information_recarray.dist * u.km,
-                obstime=stereo_date,
-                observer='self',
-            )
-            coords = coords.represent_as(astropy.coordinates.CartesianRepresentation)
-
-            # CONVERSION to km
-            result = np.array([
-                coords.x.to(u.km).value,
-                coords.y.to(u.km).value,
-                coords.z.to(u.km).value,
-            ])
-            output_queue.put((identification, result))
-
-    @Decorators.running_time
-    def _raw_group(self, H5PYFile: h5py.File, borders: dict[str, dict[str, str | float]]) -> None:
-        """
+        todo update docstring
         To create the initial h5py.Group object; where the raw data (with/without feet and/or in
         Carrington Heliographic Coordinates).
 
@@ -723,7 +328,7 @@ class Create(BaseHDF5Protuberance):
         )
 
         # GROUP raw cubes
-        group = self.add_cube(group, data, 'Raw cubes', borders=borders)
+        group = self.add_cube(group, data, 'Raw cubes', border=self._border)
         group['Raw cubes'].attrs['description'] = (
             "The initial voxel data in COO format without the feet for the polynomial."
         )
@@ -753,31 +358,16 @@ class Create(BaseHDF5Protuberance):
             "datasets, e.g. -0b00011000 represents the no duplicates data."
         )
 
-        if self._full:
-            # GROUP raw sky-coords
-            group = self._add_sky_coords(group, data, 'Raw coordinates', borders)
-            group['Raw coordinates'].attrs['description'] = (
-                'The initial data saved as Carrington Heliographic Coordinates in km.'
-            )
-
         if not self._no_feet:
             # GROUP raw cubes with feet
             data, borders = self._with_feet(data, borders)
-            group = self.add_cube(group, data, 'Raw cubes with feet', borders=borders)
+            group = self.add_cube(group, data, 'Raw cubes with feet', border=borders)
             group['Raw cubes with feet'].attrs['description'] = (
                 'The initial raw data in COO format with the feet positions added.'
             )
             group['Raw cubes with feet/values'].attrs['description'] = (
                 group['Raw cubes/values'].attrs['description']
             )
-
-            if self._full:
-                # GROUP raw sky-coords with feet
-                group = self._add_sky_coords(group, data, 'Raw coordinates with feet', borders)
-                group['Raw coordinates with feet'].attrs['description'] = (
-                    "The initial data with the feet positions added saved as Carrington "
-                    "Heliographic Coordinates in km."
-                )
 
     @Decorators.running_time
     def _filtered_group(
@@ -814,7 +404,7 @@ class Create(BaseHDF5Protuberance):
                 data=filtered_data,
                 data_name=f'All data{option}',
                 values=1 if option=='' else None,
-                borders=new_borders,
+                border=new_borders,
             )
             group[f'All data{option}'].attrs['description'] = (
                 f"All data, i.e. the 0b00000001 filtered data{option}. Hence, the data represents "
@@ -833,7 +423,7 @@ class Create(BaseHDF5Protuberance):
                 data=filtered_data,
                 data_name=f'No duplicates{option}',
                 values=1 if option=='' else None,
-                borders=new_borders,
+                border=new_borders,
             )
             group[f'No duplicates{option}'].attrs['description'] = (
                 f"The new no duplicates data, i.e. the 0b00011000 filtered data{option}. Hence, "
@@ -854,7 +444,7 @@ class Create(BaseHDF5Protuberance):
                 data=filtered_data,
                 data_name=f'SDO line of sight',
                 values=1,
-                borders=new_borders,
+                border=new_borders,
             )
             group[f'SDO line of sight'].attrs['description'] = (
                 "The SDO line of sight data, i.e. the 0b01000000 filtered data. Hence, this data "
@@ -870,7 +460,7 @@ class Create(BaseHDF5Protuberance):
                 data=filtered_data,
                 data_name=f'STEREO line of sight',
                 values=1,
-                borders=new_borders,
+                border=new_borders,
             )
             group[f'STEREO line of sight'].attrs['description'] = (
                 "The STEREO line of sight data, i.e. the 0b01000000 filtered data. Hence, this "
@@ -933,7 +523,7 @@ class Create(BaseHDF5Protuberance):
                 data=data,
                 data_name=group_name,
                 values=None if 'with feet' in option else 1,
-                borders=new_borders,
+                border=new_borders,
             )
             inside_group[group_name].attrs['description'] = (
                 f"This group contains the {option.lower()} data fully integrated."
@@ -959,7 +549,7 @@ class Create(BaseHDF5Protuberance):
                     data=data,
                     data_name=group_name,
                     values=None if 'with feet' in option else 1,
-                    borders=new_borders,
+                    border=new_borders,
                 )
                 inside_group[group_name].attrs['description'] = (
                     f"This group contains the {option.lower()} data integrated on {time_hours} "
@@ -1205,10 +795,10 @@ class Create(BaseHDF5Protuberance):
         output_queue = manager.Queue()
 
         # INPUT populate
-        for number, identifier in enumerate(self._cube_numbers):
+        for number in self._cube_numbers:  #todo could change it to just an int given how data is now setup
             input_queue.put((
-                identifier,
-                os.path.join(self._paths['cubes'], f'cube{self._numbers[number]:03d}.save'),
+                number,
+                os.path.join(self._paths['cubes'], f'cube{number:03d}.save'),
             ))
         for _ in range(processes_nb): input_queue.put(None)
 
@@ -1293,64 +883,6 @@ class Create(BaseHDF5Protuberance):
         sparse_cubes.coords = sparse_cubes.coords.astype(np.uint16)  # to save RAM
         return sparse_cubes
 
-    def _add_sky_coords(
-            self,
-            group: h5py.File | h5py.Group,
-            data: sparse.COO,
-            data_name: str,
-            borders: dict[str, dict[str, str | float]],
-        ) -> h5py.File | h5py.Group:
-        """
-        To add to an h5py.Group, the data and metadata of the Carrington Heliographic Coordinates
-        for a corresponding cube index spare.COO object. 
-        This takes also into account the border information.
-
-        Args:
-            group (h5py.File | h5py.Group): the Group where to add the data information.
-            data (sparse.COO): the data that needs to be included in the file.
-            data_name (str): the group name to be used in the file.
-            borders (dict[str, dict[str, str | float]]): the data border information.
-
-        Returns:
-            h5py.File | h5py.Group: the updated group.
-        """
-
-        # SKY COORDs setup
-        sky_coords = self._carrington_skyCoords(data, borders)
-        data_list: list[np.ndarray] = [None] * len(sky_coords)  #type:ignore
-        for i, sky_coord in enumerate(sky_coords):
-            x: np.ndarray = sky_coord.cartesian.x.value
-            y: np.ndarray = sky_coord.cartesian.y.value
-            z: np.ndarray = sky_coord.cartesian.z.value
-            cube = np.stack([x, y, z], axis=0)
-
-            # (x, y, z) -> (t, x, y, z)
-            time_row = np.full((1, cube.shape[1]), i)
-            data_list[i] = np.vstack([time_row, cube])
-        result = np.hstack(data_list).astype(np.float32)
-
-        # DATA formatting
-        raw = {
-            'description': "Default",
-            'coords': {
-                'data': result,
-                'unit': 'km',
-                'description': (
-                    "The t, x, y, z coordinates of the cube voxels.\nThe shape is (4, N) where "
-                    "the rows represent t, x, y, z where t the time index (i.e. which cube it "
-                    "is), and N the total number of voxels. Furthermore, x, y, z, represent the "
-                    "X, Y, Z axis Carrington Heliographic Coordinates.\n"
-                ),
-            },
-        }
-
-        # BORDERs add
-        raw |= borders  #type:ignore
-
-        # ADD group
-        self.add_group(group, raw, data_name)
-        return group
-
     def _add_polynomial(self, group: h5py.Group, data: sparse.COO) -> None:
         """
         To add to an h5py.Group, the polynomial curve and parameters given the data to fit.
@@ -1370,7 +902,6 @@ class Create(BaseHDF5Protuberance):
             'leg_threshold': self._leg_threshold,
             'processes': self._processes,  # ? why not nb_processes and processes ???
             'precision_nb': self._polynomial_points,
-            'full': self._full,
             'verbose': self._verbose,
             'flush': self._flush,
         }
@@ -1445,105 +976,3 @@ class Create(BaseHDF5Protuberance):
         values = np.concatenate([data.data, feet_values], axis=0)
         data = sparse.COO(coords=init_coords, data=values, shape=shape).astype(np.uint8)
         return data, new_borders
-
-    def _carrington_skyCoords(
-            self,
-            data: sparse.COO,
-            borders: dict[str, dict[str, str | float]],
-        ) -> list[astropy.coordinates.SkyCoord]:
-        """
-        Converts sparse.COO cube index data to a list of corresponding astropy.coordinates.SkyCoord
-        objects.
-
-        Args:
-            data (sparse.COO): the cube index data to be converted.
-            borders (dict[str, dict[str, float]]): the input data border information.
-
-        Returns:
-            list[coordinates.SkyCoord]: corresponding list of the coordinates for the cube index
-                data. They are in Carrington Heliographic Coordinates. 
-        """
-
-        # CHEAT type checking
-        borders: dict[str, dict[str, float]] = cast(dict[str, dict[str, float]], borders)
-        
-        # COORDs
-        coords: npt.NDArray[np.float64] = data.coords.astype(np.float64)
-
-        # CONVERSION heliocentric in km
-        coords[1, :] = coords[1, :] * self._dx['data'] + borders['xt_min']['data']  #type:ignore
-        coords[2, :] = coords[2, :] * self._dx['data'] + borders['yt_min']['data']  #type:ignore
-        coords[3, :] = coords[3, :] * self._dx['data'] + borders['zt_min']['data']  #type:ignore
-
-        # SETUP multiprocessing
-        manager = mp.Manager()
-        input_queue = manager.Queue()
-        output_queue = manager.Queue()
-        shm, shared = Shared.create(coords)
-        for i in range(self._max_len): input_queue.put(i)
-        for _ in range(self._nb_processes): input_queue.put(None)
-
-        # RUN processes
-        processes: list[mp.Process] = [None] * self._nb_processes  #type:ignore
-        for i in range(self._nb_processes):
-            process = mp.Process(
-                target=self._skyCoords_slice,
-                args=(shared, input_queue, output_queue),
-            )
-            process.start()
-            processes[i] = process
-        for p in processes: p.join()
-        shm.unlink()
-
-        # RESULTs formatting
-        all_SkyCoords: list[astropy.coordinates.SkyCoord] = cast(
-            list[astropy.coordinates.SkyCoord],
-            [None] * self._max_len,
-        )
-        while not output_queue.empty():
-            identifier, result = output_queue.get()
-            all_SkyCoords[identifier] = result
-        return all_SkyCoords
-
-    @staticmethod
-    def _skyCoords_slice(
-            coords_dict: dict[str, Any],
-            input_queue: QueueType[int | None],
-            output_queue: QueueType[tuple[int, astropy.coordinates.SkyCoord]],
-        ) -> None:
-        """
-        To create an astropy.coordinates.SkyCoord object for a singular cube (i.e. for a unique
-        time index).
-
-        Args:
-            coords_dict (dict[str, Any]): information to find the sparse.COO(data).coords
-                multiprocessing.shared_memory.SharedMemory object.
-            input_queue (QueueType[int | None]): multiprocessing.Manager.Queue object used for the
-                function inputs.
-            output_queue (QueueType[tuple[int, astropy.coordinates.SkyCoord]]):
-                multiprocessing.Manager.Queue object used to extract the function results.
-        """
-
-        # DATA open
-        shm, coords = Shared.open(coords_dict)
-
-        while True:
-            # CHECK queue
-            index = input_queue.get()
-            if index is None: break
-
-            # DATA section
-            slice_filter: np.ndarray = (coords[0, :] == index)
-            cube: np.ndarray = coords[:, slice_filter]
-
-            # COORDs re-projected carrington
-            skyCoord = astropy.coordinates.SkyCoord(
-                cube[1, :], cube[2, :], cube[3, :], 
-                unit=u.km,
-                frame=sunpy.coordinates.frames.HeliographicCarrington,
-                representation_type='cartesian'
-            )
-
-            # SAVE
-            output_queue.put((index, skyCoord))
-        shm.close()

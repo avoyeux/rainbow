@@ -19,6 +19,7 @@ class Dx:
     def __init__(self, dx: float) -> None:
         """
         To store the voxel resolution data and metadata to a corresponding dictionary.
+        Use the 'dictionary' property to access the dictionary representation.
 
         Arguments:
             dx -- float
@@ -28,13 +29,13 @@ class Dx:
         # PUBLIC
         self.dx = dx
 
-        # LAZY eval
+        # EVAL lazy
         self._dict: dict[str, float | str] | None = None
 
     @property
     def dictionary(self) -> dict[str, float | str]:
         """
-        To get the dictionary representation of the voxel resolution information.
+        Dictionary representation of the voxel resolution information.
 
         Returns:
             dict[str, float | str]

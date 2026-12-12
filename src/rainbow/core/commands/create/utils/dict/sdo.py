@@ -35,7 +35,7 @@ class Sdo(Base):
         ) -> None:
         """
         Fetches the SDO acquisition data and metadata.
-        Also converts the data to a dictionary to use inside the HDF5 file.
+        Use the 'dictionary' property to access the dictionary representation.
 
         Args:
             processes -- int (default: 1)
@@ -78,29 +78,28 @@ class Sdo(Base):
         """
 
         dates = {
-            'data': np.array([
-                meta.date_obs.strftime("%Y-%m-%dT%H-%M-%S")  #type:ignore
-                for meta in self._sdo
-            ]).astype('S19'),
+            'data': np.array(
+                object=[meta.date_obs.strftime("%Y-%m-%dT%H-%M-%S") for meta in self._sdo],  #type:ignore
+                dtype='S19',
+            ),
             'unit': 'none',
             'description': (
                 "The dates of the SDO acquisitions for which a STEREO B 30.4nm acquisition exists."
             ),
         }
         paths = {  
-            'data': np.array([
-                meta.ias_location
-                for meta in self._sdo
-            ]).astype('S40'),
+            'data': np.array(
+                object=[meta.ias_location for meta in self._sdo],
+                dtype='S40',
+            ),
             'unit': 'none',
             'description': (
                 "The IAS server paths to the SDO FITS files corresponding to the dates given in "
                 "the 'Dates' dataset."
             ),
         }
-
         positions = {
-            'data': self._positions,
+            'data': self.positions,
             'unit': 'km',
             'description': (
                 "The position of the SDO satellite during the observations in cartesian "

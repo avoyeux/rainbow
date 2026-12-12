@@ -3,15 +3,15 @@ To convert the STEREO data to a dictionary.
 """
 from __future__ import annotations
 
-# IMPORTs standard
-from datetime import datetime
-
 # IMPORTs local
 from ..stereo import Stereo as Base
 
 # TYPE ANNOTATIONs
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
+    # IMPORTs standard
+    from datetime import datetime
+
     # IMPORTs third-party
     import numpy as np
     import numpy.typing as npt
@@ -31,18 +31,19 @@ class Stereo(Base):
 
     def __init__(
             self,
-            dates: list[datetime],
+            dates: list[datetime] | None = None,
             processes: int = 1,
             plot: bool = False,
         ) -> None:
         """
-        Gets and interpolates (if needed) the STEREO positions given a list of needed dates.
+        Gets and interpolates (if needed) the STEREO positions and corresponding dates.
         To get the corresponding positions, use the 'positions' property.
-        Also converts the data to a dictionary to use inside the HDF5 file.
+        Use the 'dictionary' property to access the dictionary representation.
 
         Arguments:
-            dates -- list[datetime.datetime]
-                The dates for which the stereo position is needed.
+            dates -- list[datetime.datetime] | None (default: None)
+                The dates for which the STEREO position is needed. If None, the dates used are
+                the STEREO dates directly, hence no fitting is done.
             processes -- int (default: 1)
                 The number of processes to use to get the positions.
             plot -- bool (default: False)
@@ -53,32 +54,31 @@ class Stereo(Base):
         super().__init__(dates=dates, processes=processes, plot=plot)
 
         # EVAL lazy
-        self._dict: dict[str, str | npt.NDArray[np.float32]] | None = None
+        self._dict: dict[str, dict[str, str | npt.NDArray[np.str_ | np.float32]]] | None = None
 
     @property
-    def dictionary(self) -> dict[str, str | npt.NDArray[np.float32]]:
+    def dictionary(self) -> dict[str, dict[str, str | npt.NDArray[np.str_ | np.float32]]]:
         """
         Dictionary containing the STEREO position data and metadata.
 
         Returns:
-            dict[str, str | npt.NDArray[np.float32]]
+            dict[str, dict[str, str | npt.NDArray[np.str_ | np.float32]]]:
                 The dictionary containing the STEREO B satellite positions data and metadata.
         """
         if self._dict is None: self._dict = self._to_dict()
         return self._dict
 
-    def _to_dict(self) -> dict[str, str | npt.NDArray[np.float32]]:
+    def _to_dict(self) -> dict[str, dict[str, str | npt.NDArray[np.str_ | np.float32]]]:
         """
-        Converts the STEREO positions to a dictionary.
+        Converts the STEREO data to a dictionary.
 
         Returns:
-            dict[str, str | npt.NDArray[np.float32]]
+            dict[str, dict[str, str | npt.NDArray[np.str_ | np.float32]]]:
                 The dictionary containing the STEREO B satellite positions data and metadata.
         """
 
-        # DATA formatting
-        info = {
-            'data': self._positions,
+        positions = {
+            'data': self.positions,
             'unit': 'km',
             'description': (
                 "The position of the STEREO B satellite during the observations in cartesian "
@@ -90,4 +90,23 @@ class Stereo(Base):
                 "are the exact ones)."
             ),
         }
-        return info
+        dates = {
+            'data': np.array(
+                object=[date.strftime("%Y-%m-%dT%H-%M-%S") for date in self.dates],
+                dtype='S19',
+            ),
+            'unit': 'none',
+            'description': (
+                "The dates for which the positions were computed. If the number of dates is equal "
+                "to the number of cubes (normally <= 413), then no fitting was done and these "
+                "dates are the exact dates of the STEREO acquisitions. Else, these are theoretical"
+                " dates for which the corresponding positions were fitted."
+            ),
+        }
+
+        # FORMAT
+        info = {
+            'STEREO dates': dates,
+            'STEREO positions': positions,
+        }
+        return info  #type:ignore

@@ -23,6 +23,7 @@ class Border(Base):
         """
         Storing the border information of a given cube.
         The 'minima' property exists to make ndarray computations easier.
+        Use the 'dictionary' property to access the dictionary representation.
 
         Arguments:
             xt_min -- float
@@ -42,7 +43,7 @@ class Border(Base):
     @property
     def dictionary(self) -> dict[str, dict[str, str | float]]:
         """
-        To get the dictionary representation of the border information.
+        Dictionary representation of the border information.
 
         Returns:
             dict[str, dict[str, str | float]]

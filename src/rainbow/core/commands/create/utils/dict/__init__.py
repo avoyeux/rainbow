@@ -7,3 +7,4 @@ from .dx import Dx
 from .border import Border
 from .sdo import Sdo
 from .stereo import Stereo
+from .feet import Feet

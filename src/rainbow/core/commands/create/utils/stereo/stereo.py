@@ -42,11 +42,11 @@ class Stereo:
     To get and fit the STEREO positions.
     """
 
-    __slots__ = ('_processes', '_dates', '_nb_files', '_positions')
+    __slots__ = ('_processes', 'dates', '_nb_files', '_positions')
 
     def __init__(
             self,
-            dates: list[datetime],
+            dates: list[datetime] | None = None,
             processes: int = 1,
             plot: bool = False,
         ) -> None:
@@ -55,8 +55,9 @@ class Stereo:
         To get the corresponding positions, use the 'positions' property.
 
         Arguments:
-            dates -- list[datetime.datetime]
-                The dates for which the stereo position is needed.
+            dates -- list[datetime.datetime] | None (default: None)
+                The dates for which the STEREO position is needed. If None, the dates used are
+                the STEREO dates directly, hence no fitting is done.
             processes -- int (default: 1)
                 The number of processes to use to get the positions.
             plot -- bool (default: False)
@@ -67,14 +68,21 @@ class Stereo:
         self._processes = processes
 
         # ARGs
-        self._dates = dates
-        self._nb_files = len(readsav(config.file.stereo_info).datainfos)
+        info = readsav(config.file.stereo_info).datainfos
+        if dates is None:
+            self.dates = [
+                self._parse_date(data.strdate)
+                for data in info
+            ]
+        else:
+            self.dates = dates
+        self._nb_files = len(info)
 
         # RUN
         self._positions = self._data()
 
         # TEST visualization
-        if plot: Plot(dates=self._dates, positions=self._positions)
+        if plot: Plot(dates=self.dates, positions=self._positions)
 
     @property
     def positions(self) -> npt.NDArray[np.float32]:
@@ -140,8 +148,8 @@ class Stereo:
         ]
 
         # RESULTs
-        results: npt.NDArray[np.float32] = np.empty(shape=(len(self._dates), 3), dtype=np.float32)
-        for i, date in enumerate(self._dates):
+        results: npt.NDArray[np.float32] = np.empty(shape=(len(self.dates), 3), dtype=np.float32)
+        for i, date in enumerate(self.dates):
             result = lookup.get(date, None)
 
             if result is None:
