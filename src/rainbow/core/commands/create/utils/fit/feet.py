@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 
 # IMPORTs local
-from rainbow.core.utils import Data
+from rainbow.core.utils import Data, Border
 
 # TYPE ANNOTATIONs
 from typing import TYPE_CHECKING
@@ -68,7 +68,46 @@ class Feet:
             carrington[i] = (x, y, z)
         return carrington
 
-    def add_feet(self, data: Data) -> Data:
+    def augment(self, data: Data) -> Data:
         #todo add docstring
 
-        pass
+        # FEET in carrington
+        times: npt.NDArray[np.uint16] = np.unique(data._data[0, ...])
+        feet = np.empty(
+            shape=(4, len(times), len(self.position)),
+            dtype=np.float32,
+        )
+        feet[0, ...] = times[:, None]
+        feet[1:, ...] = self.carrington.T[:, None, :]
+        feet = feet.reshape(4, -1)
+
+        # CARRINGTON with feet
+        new = np.empty(
+            shape=(4, data._data.shape[1] + feet.shape[1]),
+            dtype=np.float32,
+        )
+        new[..., :data._data.shape[1]] = data.carrington
+        new[..., data._data.shape[1]:] = feet
+
+        # INDICEs
+        minima = new[1:, ...].min(axis=1)
+        indices = np.empty(new.shape, dtype=np.uint16)
+        indices[0, ...] = new[0, ...].astype(np.uint16)
+        indices[1:, ...] = np.abs(new[1:, ...] - minima) // data.dx
+
+        # CLEAN (might not be needed but still should even if its a long process)
+        indices = np.unique(indices, axis=1)
+
+        # FORMAT
+        new_border = Border(
+            xmin=float(minima[0]),
+            ymin=float(minima[1]),
+            zmin=float(minima[2]),
+        )
+        new_data = Data(
+            data=indices,
+            border=new_border,
+            date=data._date,
+            dx=data.dx,
+        )
+        return new_data

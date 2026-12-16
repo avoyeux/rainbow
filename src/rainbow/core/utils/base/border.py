@@ -23,26 +23,26 @@ class Border:
     To store the border information for a cube.
     """
 
-    __slots__ = ('xt_min', 'yt_min', 'zt_min', '_minima')
+    __slots__ = ('xmin', 'ymin', 'zmin', '_minima')
 
-    def __init__(self, xt_min: float, yt_min: float, zt_min: float) -> None:
+    def __init__(self, xmin: float, ymin: float, zmin: float) -> None:
         """
         Storing the border information of a given cube.
         The 'minima' property exists to make ndarray computations easier.
 
         Arguments:
-            xt_min -- float
+            xmin -- float
                 The minimum cartesian x-coordinate of the cube (in km).
-            yt_min -- float
+            ymin -- float
                 The minimum cartesian y-coordinate of the cube (in km).
-            zt_min -- float
+            zmin -- float
                 The minimum cartesian z-coordinate of the cube (in km).
         """
 
         # PUBLIC
-        self.xt_min = xt_min
-        self.yt_min = yt_min
-        self.zt_min = zt_min
+        self.xmin = xmin
+        self.ymin = ymin
+        self.zmin = zmin
 
         # PRIVATE
         self._minima: npt.NDArray[np.float32] | None = None
@@ -60,7 +60,7 @@ class Border:
         # EVAL lazy
         if self._minima is None:  #? change as might be called too many times
             self._minima = np.array(
-                object=[self.xt_min, self.yt_min, self.zt_min],
+                object=[self.xmin, self.ymin, self.zmin],
                 dtype=np.float32,
             )[:, None]
         return self._minima

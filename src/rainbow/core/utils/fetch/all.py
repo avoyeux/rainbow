@@ -244,9 +244,9 @@ class File:
         # FETCH
         group = self._file[path]
         border = Border(
-            xt_min=group['xt_min'][...],
-            yt_min=group['yt_min'][...],
-            zt_min=group['zt_min'][...],
+            xmin=group['xt_min'][...],
+            ymin=group['yt_min'][...],
+            zmin=group['zt_min'][...],
         )
         coords = group[values]
 

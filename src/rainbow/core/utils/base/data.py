@@ -110,7 +110,7 @@ class Data(Base[np.uint16]):
     The values can be of shape (4, n_values) or (3, n_values).
     """
 
-    __slots__ = ()
+    __slots__ = ('_carrington')
 
     def __init__(
             self,
@@ -123,6 +123,8 @@ class Data(Base[np.uint16]):
         Storing the dataset information.
         Contains the values and the corresponding information.
         The values can be of shape (4, n_values) or (3, n_values).
+        The 'carrington' property can be used to directly get the carrington coordinates for all
+        the data (in the cartesian system).
 
         Arguments:
             data -- Dataset | npt.NDArray[np.uint16]
@@ -135,7 +137,12 @@ class Data(Base[np.uint16]):
             dx -- float
                 The grid spacing of the data (in km).
         """
+
+        # PARENT
         super().__init__(data, border, date, dx)
+
+        # EVAL lazy
+        self._carrington: npt.NDArray[np.float32] | None = None
 
     def __getitem__(self, item: int) -> Voxel:
         """
@@ -158,6 +165,26 @@ class Data(Base[np.uint16]):
             border=self.border,
         )
         return voxel
+
+    @property
+    def carrington(self) -> npt.NDArray[np.float32]:
+        """
+        Carrington positions of the input voxels.
+
+        Returns:
+            npt.NDArray[np.float32]
+                The carrington positions of the input voxels. The shape is either (4, n_values)
+                or (3, n_values), representing t, x, y, z coordinates.
+        """
+
+        if self._carrington is None:
+            cartesian = self._data.astype(np.float32)
+            if self._data.shape[0] == 4:
+                cartesian[1:, ...] = cartesian[1:, ...] * self.dx + self.border.minima
+            else:
+                cartesian = cartesian * self.dx + self.border.minima
+            self._carrington = cartesian
+        return self._carrington
 
 
 class Fit(Base[np.float64]):

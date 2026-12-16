@@ -64,7 +64,7 @@ class Border(Base):
 
         info = {
             'xt_min': {
-                'data': self.xt_min,
+                'data': self.xmin,
                 'unit': 'km',
                 'description': (
                     "The minimum X-axis Carrington Heliographic Coordinates value for each data "
@@ -73,7 +73,7 @@ class Border(Base):
                 ),
             }, 
             'yt_min': {
-                'data': self.yt_min,
+                'data': self.ymin,
                 'unit': 'km',
                 'description': (
                     "The minimum Y-axis Carrington Heliographic Coordinates value for each data "
@@ -82,7 +82,7 @@ class Border(Base):
                 ),
             },
             'zt_min': {
-                'data': self.zt_min,
+                'data': self.zmin,
                 'unit': 'km',
                 'description': (
                     "The minimum Z-axis Carrington Heliographic Coordinates value for each data "

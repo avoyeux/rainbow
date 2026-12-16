@@ -93,11 +93,11 @@ class Fit(Base):
         # INIT
         mins = self.carrington.min(axis=1)
         self.border = Border(
-            xt_min=float(mins[0]),
-            yt_min=float(mins[1]),
-            zt_min=float(mins[2]),
+            xmin=float(mins[0]),
+            ymin=float(mins[1]),
+            zmin=float(mins[2]),
         )
-        
+
         # INDICEs
         new = np.abs(self.carrington - self.border.minima) // self.dx # * abs() to be sure
         return np.unique(new.astype(np.uint16), axis=1)

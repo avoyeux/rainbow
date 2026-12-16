@@ -15,8 +15,6 @@ from datetime import datetime
 # IMPORTs third-party
 import h5py
 import scipy
-import sunpy
-import sparse
 import astropy
 import numpy as np
 import sunpy.coordinates
@@ -28,6 +26,7 @@ from common import Decorators, CustomDate
 # IMPORTs local
 from rainbow.config import config
 from rainbow.core.utils import Shared, Check, Date
+from .sparse import Coo
 from .utils import Border, Stereo, Sdo, Polynomial, Dx, Feet
 from .base import BaseHDF5Protuberance
 
@@ -39,7 +38,7 @@ if TYPE_CHECKING:
     from sitools2.clients.sdo_data import SdoData
 
     # IMPORTs local
-    from rainbow.typing import QueueType, ChoicesDict
+    from rainbow.typing import QueueType, ChoicesDict, CounterType
 
 # API public
 __all__ = ['Create']
@@ -145,6 +144,7 @@ class Create(BaseHDF5Protuberance):
 
         # SETUP
         self._paths = self._setup_path()
+        self._nb_cubes = len(glob(os.path.join(self._paths['cubes'], '*.save')))
         self._feet = self._setup_feet(feet_lon_lat)
         self._border, self._dx = self._defaults()
         self._date = self._get_date()
@@ -173,6 +173,7 @@ class Create(BaseHDF5Protuberance):
 
     def _get_date(self) -> Date:
         # todo add docstring
+        #todo check if same length than number of cubes.
 
         # STEREO files
         paths_stereo = sorted(glob(os.path.join(self._paths['intensities'], '*.png')))
@@ -778,8 +779,9 @@ class Create(BaseHDF5Protuberance):
                 self._add_polynomial(cast(h5py.Group, H5PYFile[group_path]), data)
 
     @Decorators.running_time
-    def _raw_cubes(self) -> sparse.COO:
+    def _raw_cubes(self) -> Coo:
         """
+        todo change docstring
         To get the initial raw cubes as a sparse.COO object.
 
         Returns:
@@ -788,56 +790,44 @@ class Create(BaseHDF5Protuberance):
         """
 
         # SETUP multiprocessing
-        cube_nb = len(self._cube_numbers)
-        processes_nb = min(self._processes, cube_nb)
+        processes_nb = min(self._processes, self._nb_cubes)
         manager = mp.Manager()
-        input_queue = manager.Queue()
-        output_queue = manager.Queue()
-
-        # INPUT populate
-        for number in self._cube_numbers:  #todo could change it to just an int given how data is now setup
-            input_queue.put((
-                number,
-                os.path.join(self._paths['cubes'], f'cube{number:03d}.save'),
-            ))
-        for _ in range(processes_nb): input_queue.put(None)
+        counter: CounterType[int] = mp.Value('i', self._nb_cubes - 1)
+        output_queue: QueueType[tuple[int, Coo[np.uint16]]] = manager.Queue()
 
         # RUN processes
         processes: list[mp.Process] = [None] * processes_nb  #type:ignore
         for i in range(processes_nb): 
             p = mp.Process(
                 target=self._raw_cubes_sub,
-                args=(input_queue, output_queue),
+                kwargs=dict(
+                    folder=self._paths['cubes'],
+                    counter=counter,
+                    output_queue=output_queue,
+                ),
             )
             p.start()
             processes[i] = p
         for p in processes: p.join()
 
-        # RESULTs formatting
-        rawCubes_list: list[sparse.COO] = [None] * self._max_len  #type:ignore
+        # FETCH results
+        results: list[Coo[np.uint16]] = [None] * self._max_len  #type:ignore
         while not output_queue.empty():
             identifier, result = output_queue.get()
-            rawCubes_list[identifier] = result
+            results[identifier] = result
 
-        # FILL NoneTypes
-        rawCubes_list = [
-            sparse.COO(
-                coords=[],
-                data=[],
-                shape=rawCubes_list[self._cube_numbers[0]].shape,
-            ).astype(np.uint8)
-            if cube is None else cube  
-            for cube in rawCubes_list
-        ]
-        rawCubes: sparse.COO = sparse.stack(rawCubes_list, axis=0)
+        # FORMAT
+        rawCubes: Coo[np.uint16] = Coo.stack(tuple(*results))
         return rawCubes
 
     @staticmethod
     def _raw_cubes_sub(
-            input_queue: QueueType[tuple[int, str] | None],
-            output_queue: QueueType[tuple[int, sparse.COO]],
+            folder: str,
+            counter: CounterType[int],
+            output_queue: QueueType[tuple[int, Coo[np.uint16]]],
         ) -> None:
         """
+        todo change docstring
         To get the raw data from each cube.
 
         Args:
@@ -848,13 +838,14 @@ class Create(BaseHDF5Protuberance):
         """
 
         while True:
+            # NEXT
+            with counter.get_lock():
+                index = counter.value
+                if index < 0: return
+                counter.value -= 1
 
-            # CHECK inputs
-            args = input_queue.get()
-            if args is None: return
-            cube_number, filepath = args
-
-            # DATA import
+            # FETCH data
+            filepath = os.path.join(folder, f'cube{index:03d}.save')
             data = scipy.io.readsav(filepath)
             cube: np.ndarray = data.cube.astype(np.uint8)
 
@@ -864,24 +855,7 @@ class Create(BaseHDF5Protuberance):
 
             # SAVE
             result = np.transpose(cube, (2, 1, 0))
-            output_queue.put((cube_number, Create._sparse_data(result)))
-
-    @staticmethod
-    def _sparse_data(cubes: np.ndarray) -> sparse.COO:
-        """
-        Changes data to a sparse representation.
-
-        Args:
-            cubes (np.ndarray): the initial array.
-
-        Returns:
-            sparse.COO: the corresponding sparse COO array.
-        """
-
-        sparse_cubes = sparse.COO(cubes)
-        # the .to_numpy() method wasn't used as the idx_type argument isn't working properly
-        sparse_cubes.coords = sparse_cubes.coords.astype(np.uint16)  # to save RAM
-        return sparse_cubes
+            output_queue.put((index, Coo.from_numpy(result)))
 
     def _add_polynomial(self, group: h5py.Group, data: sparse.COO) -> None:
         """
